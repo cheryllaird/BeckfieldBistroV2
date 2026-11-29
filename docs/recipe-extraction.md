@@ -454,6 +454,26 @@ It writes `eval-out/report.md`, `report.json` and a self-contained `report.html`
 reflowed OCR text). Options: `--out <dir>`, `--limit <n>`, and preprocessing variants
 `--target <px>`, `--threshold <0-255>`, `--no-normalize`, `--no-sharpen`.
 
+**Caching Tesseract (`--cache <file>`).** Tesseract is the slow part (about 1.5 minutes
+for 15 photos). The column reflow and `parseRecipeText` only need its output, so tuning
+them doesn't need a fresh OCR run:
+
+```bash
+npm run eval:ocr -- --corpus corpus --cache eval-out/ocr-cache.json
+```
+
+The first run stores each photo's OCR lines (word boxes, after fraction recovery), raw
+and flat text and confidence. Later runs reuse an entry when the photo's bytes and the
+preprocessing options are unchanged, re-run `reflowColumns` and the parser on it, and
+give the same scores as an uncached run (photos read from the cache are marked
+`(cached)`). Changing a photo or a preprocessing option re-runs Tesseract for that photo;
+failed OCR reads are never cached. Changes to `api/_utils/ocr.ts` itself (Tesseract
+settings, fraction recovery) are **not** detected: bump `CACHE_VERSION` in
+`scripts/ocr-eval/cache.ts` or delete the file. Passing a default explicitly (e.g.
+`--threshold` at its default) counts as a different variant and re-runs OCR once. The
+cache holds OCR text from your photos: keep it in `eval-out/` (gitignored, as is any
+`ocr-cache*.json`) and never commit it. The runner refuses any other path inside the repo.
+
 **Exporting the owner's photos (human only).** Agents never run this: it reads
 Firestore with the service account.
 

@@ -14,6 +14,7 @@ vi.mock('tesseract.js', () => ({
 
 import sharp from 'sharp';
 import { getOcrEngine } from './ocr';
+import { reflowColumns } from './columnReflow';
 
 const word = (text: string, x0: number, x1: number, y: number) => ({
   text,
@@ -55,6 +56,13 @@ describe('TesseractEngine.recognize', () => {
     expect(result.text).not.toBe(page.text);
     // Left column first, then the method column
     expect(result.text.split('\n\n')[0]).toBe(Array.from({ length: 8 }, (_, i) => `2 tbsp oil${i}`).join('\n'));
+  });
+
+  it('returns the lines and flat text that text is rebuilt from (for the eval cache)', async () => {
+    recognize.mockResolvedValue({ data: twoColumnPage() });
+    const result = await getOcrEngine().recognize(Buffer.from('img'));
+    expect(result.lines?.length).toBeGreaterThan(0);
+    expect(reflowColumns(result.lines!) ?? result.flatText).toBe(result.text);
   });
 
   // A page whose first line starts with a misread fraction ("1%"), so the
