@@ -29,6 +29,17 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-11-29: `src/lib/firebase.ts` has CRLF line endings, unlike the rest of `src/`
+- **Status:** open
+- **Who:** agent (build-ready, #253)
+- **Task:** adding the dev-preview guard to Firebase init (#253)
+- **Friction:** a scripted two-line edit read the file with universal newlines and wrote it back
+  as LF, so the diff showed all 86 lines of an auth-related file as changed. I only caught it
+  from `git diff --stat` and redid the edit keeping CRLF. `git ls-files --eol` shows just two
+  CRLF files: `src/lib/firebase.ts` and `.claude/launch.json`.
+- **Suggested fix:** one small PR that converts both files to LF and adds `* text=auto eol=lf` to
+  `.gitattributes`, so a mismatch like this can't come back.
+
 ### 2026-11-22: No local way to run a workflow's github-script
 - **Status:** open
 - **Who:** agent (conflict-nudge / pr-sweep session)
