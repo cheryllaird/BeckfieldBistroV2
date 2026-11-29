@@ -472,7 +472,7 @@ settings, fraction recovery) are **not** detected: bump `CACHE_VERSION` in
 `scripts/ocr-eval/cache.ts` or delete the file. Passing a default explicitly (e.g.
 `--threshold` at its default) counts as a different variant and re-runs OCR once. The
 cache holds OCR text from your photos: keep it in `eval-out/` (gitignored, as is any
-`ocr-cache*.json`) and never commit it.
+`ocr-cache*.json`) and never commit it. The runner refuses any other path inside the repo.
 
 **Exporting the owner's photos (human only).** Agents never run this: it reads
 Firestore with the service account.

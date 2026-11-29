@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Line } from '../../api/_utils/columnReflow';
-import { CACHE_VERSION, cacheKey, emptyCache, fromCached, lookup, parseCache, store, type CachedOcr } from './cache';
+import { CACHE_VERSION, cacheKey, emptyCache, fromCached, isSafeCachePath, lookup, parseCache, store, type CachedOcr } from './cache';
 
 const image = Buffer.from('jpeg bytes');
 
@@ -72,6 +72,13 @@ describe('lookup and store', () => {
     expect(lookup(cache, 'constructor', 'k')).toBeUndefined();
   });
 
+  it('stores a "__proto__" id as a plain entry', () => {
+    const cache = emptyCache();
+    store(cache, '__proto__', 'k', cached());
+    expect(lookup(cache, '__proto__', 'k')).toEqual(cached());
+    expect(parseCache(JSON.stringify(cache)).entries).toHaveProperty(['__proto__']);
+  });
+
   it('overwrites a stale entry', () => {
     const cache = emptyCache();
     store(cache, 'r1', 'old', cached({ confidence: 10 }));
@@ -92,6 +99,38 @@ describe('parseCache', () => {
     expect(parseCache(undefined)).toEqual(emptyCache());
     expect(parseCache('{not json')).toEqual(emptyCache());
     expect(parseCache(JSON.stringify({ version: CACHE_VERSION - 1, entries: { r1: { key: 'k', ocr: cached() } } }))).toEqual(emptyCache());
+  });
+});
+
+describe('parseCache entry checks', () => {
+  it('drops malformed entries so they count as misses', () => {
+    const file = JSON.stringify({
+      version: CACHE_VERSION,
+      entries: {
+        good: { key: 'k', ocr: cached() },
+        noKey: { ocr: cached() },
+        badLines: { key: 'k', ocr: { ...cached(), lines: 'nope' } },
+        badText: { key: 'k', ocr: { ...cached(), flatText: 3 } },
+        nothing: null,
+      },
+    });
+    expect(Object.keys(parseCache(file).entries)).toEqual(['good']);
+  });
+});
+
+describe('isSafeCachePath', () => {
+  const root = '/repo';
+  it('accepts gitignored or out-of-repo paths', () => {
+    expect(isSafeCachePath('/repo/eval-out/ocr-cache.json', root)).toBe(true);
+    expect(isSafeCachePath('/repo/eval-out/any.json', root)).toBe(true);
+    expect(isSafeCachePath('/repo/ocr-cache.json', root)).toBe(true);
+    expect(isSafeCachePath('/repo/tmp/ocr-cache-2400.json', root)).toBe(true);
+    expect(isSafeCachePath('/elsewhere/cache.json', root)).toBe(true);
+  });
+
+  it('refuses repo paths git would track', () => {
+    expect(isSafeCachePath('/repo/cache.json', root)).toBe(false);
+    expect(isSafeCachePath('/repo/scripts/ocr.json', root)).toBe(false);
   });
 });
 

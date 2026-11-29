@@ -21,7 +21,7 @@ import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 import { assessOcrQuality, getOcrEngine, preprocessForOcr, type OcrResult, type PreprocessOptions } from '../api/_utils/ocr.js';
 import { parseRecipeText } from '../api/_utils/recipeParsers.js';
-import { cacheKey, fromCached, lookup, parseCache, store } from './ocr-eval/cache.js';
+import { cacheKey, fromCached, isSafeCachePath, lookup, parseCache, store } from './ocr-eval/cache.js';
 import { editedGroup, parseManifest, type TruthFile } from './ocr-eval/corpus.js';
 import { buildReportJson, renderHtml, renderMarkdown, type PhotoResult } from './ocr-eval/report.js';
 import { cer, scoreParsed, scoreText } from './ocr-eval/score.js';
@@ -73,6 +73,10 @@ const rows = parseManifest(readFileSync(manifestPath, 'utf8')).slice(0, limit);
 const engine = getOcrEngine();
 const photos: PhotoResult[] = [];
 const cachePath = values.cache;
+if (cachePath && !isSafeCachePath(cachePath, process.cwd())) {
+  console.error(`--cache ${cachePath} could be committed. Put it in eval-out/ or name it ocr-cache*.json (both gitignored).`);
+  process.exit(1);
+}
 const cache = parseCache(cachePath && existsSync(cachePath) ? readFileSync(cachePath, 'utf8') : undefined);
 let cacheHits = 0;
 

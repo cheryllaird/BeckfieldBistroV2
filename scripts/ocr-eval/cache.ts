@@ -14,6 +14,7 @@
 // (`ocr-cache*.json` and `eval-out/` are gitignored).
 
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { reflowColumns, type Line } from '../../api/_utils/columnReflow';
 
 /** Bump when api/_utils/ocr.ts changes what Tesseract's output looks like. */
@@ -61,16 +62,48 @@ export function cacheKey(image: Buffer | Uint8Array, variant: object): string {
     .digest('hex');
 }
 
-/** Parses a cache file. A missing, corrupt or older-version file gives an empty cache. */
+function isEntry(value: unknown): value is CacheEntry {
+  if (!value || typeof value !== 'object') return false;
+  const { key, ocr } = value as Partial<CacheEntry>;
+  return (
+    typeof key === 'string' &&
+    !!ocr &&
+    typeof ocr.rawText === 'string' &&
+    typeof ocr.flatText === 'string' &&
+    typeof ocr.confidence === 'number' &&
+    Array.isArray(ocr.lines) &&
+    ocr.lines.every((l) => l && Array.isArray(l.words) && typeof l.yTop === 'number' && typeof l.yBottom === 'number')
+  );
+}
+
+/**
+ * Parses a cache file. A missing, corrupt or older-version file gives an empty
+ * cache; malformed entries are dropped, so they count as misses.
+ */
 export function parseCache(text: string | undefined): OcrCache {
   if (!text) return emptyCache();
   try {
     const data = JSON.parse(text) as Partial<OcrCache>;
     if (data.version !== CACHE_VERSION || !data.entries || typeof data.entries !== 'object') return emptyCache();
-    return { version: CACHE_VERSION, entries: data.entries };
+    const cache = emptyCache();
+    for (const [id, entry] of Object.entries(data.entries)) {
+      if (isEntry(entry)) store(cache, id, entry.key, entry.ocr);
+    }
+    return cache;
   } catch {
     return emptyCache();
   }
+}
+
+/**
+ * True when a cache file at `file` won't be committed: outside the repo, under
+ * eval-out/, or named ocr-cache*.json (both gitignored).
+ */
+export function isSafeCachePath(file: string, repoRoot: string): boolean {
+  const rel = path.relative(path.resolve(repoRoot), path.resolve(file));
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return true;
+  if (rel.split(path.sep)[0] === 'eval-out') return true;
+  return /^ocr-cache.*\.json$/.test(path.basename(rel));
 }
 
 /** The cached OCR for a photo, or undefined when it is missing or stale. */
@@ -80,7 +113,8 @@ export function lookup(cache: OcrCache, id: string, key: string): CachedOcr | un
 }
 
 export function store(cache: OcrCache, id: string, key: string, ocr: CachedOcr): void {
-  cache.entries[id] = { key, ocr };
+  // defineProperty, so an id such as "__proto__" is stored as a plain entry
+  Object.defineProperty(cache.entries, id, { value: { key, ocr }, enumerable: true, writable: true, configurable: true });
 }
 
 /** Rebuilds the eval's OCR result from a cached entry, re-running the column reflow. */
