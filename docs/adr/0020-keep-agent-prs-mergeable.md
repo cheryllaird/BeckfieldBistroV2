@@ -1,9 +1,9 @@
 # 0020. Nudge watching agents when main moves, with a nightly sweep as backstop
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-22
 - **Deciders:** Cheryl Laird (PR reviewer)
-- **PR:** link, once known
+- **PR:** https://github.com/cheryllaird/BeckfieldBistroV2/pull/260
 
 ## Context
 

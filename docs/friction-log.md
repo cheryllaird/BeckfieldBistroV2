@@ -29,6 +29,16 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-11-29: Merged ADRs keep saying "Proposed"
+- **Status:** open
+- **Who:** agent (nightly-docs)
+- **Task:** nightly docs sync; ADRs 0018 (#229) and 0020 (#260) merged with `Status: Proposed`
+- **Friction:** `write-adr` says to write `Accepted` (the merge accepts it), but the template's
+  status line lists `Proposed` first, and authors keep picking it. The nightly pass has to flip
+  it afterwards, and it's unclear whether `Proposed` was ever meant to stay (0018 stayed so for 17 days).
+- **Suggested fix:** make `0000-template.md` default to `Accepted` and say when, if ever,
+  `Proposed` is right.
+
 ### 2026-11-22: No local way to run a workflow's github-script
 - **Status:** open
 - **Who:** agent (conflict-nudge / pr-sweep session)
