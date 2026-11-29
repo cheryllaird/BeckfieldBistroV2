@@ -106,6 +106,15 @@ You are a senior React/TypeScript UI engineer working on **Beckfield Bistro** â€
 - Images should use `loading="lazy"` and explicit `width`/`height` to avoid CLS.
 - The app may be used offline â€” do not assume network availability for UI state.
 
+## Checking a page at phone width
+
+Pages need Firebase sign-in, so use the dev-only preview instead: `npm run dev`, then open
+`/preview.html?page=<name>` at a 390px-wide viewport (pages: `library`, `recipe`, `new-recipe`,
+`plan`, `list`, `pantry`, `settings`). It renders the page in `AppLayout` with Tailwind and
+factory data from `src/dev/previewData.ts`, never calls Firebase, and doesn't touch the real
+app's stored state. Add data to `previewState()` when a page needs more to show your change.
+A new routed page needs a route in `src/dev/PreviewApp.tsx` and an entry in `PREVIEW_PAGES`.
+
 ## Existing Pages for Reference
 
 | Page | Path |
