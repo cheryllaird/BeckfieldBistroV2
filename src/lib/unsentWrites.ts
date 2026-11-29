@@ -18,6 +18,7 @@
 // clears them.
 
 import type { MealEntry, PantryItem } from '../types';
+import { createMemoryStorage, isDevPreview } from './devPreview';
 
 export type UnsentCollection = 'mealEntries' | 'pantryItems';
 
@@ -35,9 +36,14 @@ export type NewUnsentWrite = UnsentWrite extends infer W ? (W extends UnsentWrit
 
 const KEY = 'bistro-unsent-writes';
 
+// The dev-only page preview keeps its outbox in memory, so it can't clear the
+// real app's records on the same origin
+const previewStorage = isDevPreview ? createMemoryStorage() : null;
+const storage = () => previewStorage ?? localStorage;
+
 export function readUnsentWrites(): UnsentWrite[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = storage().getItem(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? (parsed as UnsentWrite[]) : [];
   } catch {
@@ -47,8 +53,8 @@ export function readUnsentWrites(): UnsentWrite[] {
 
 function writeAll(records: UnsentWrite[]): void {
   try {
-    if (records.length) localStorage.setItem(KEY, JSON.stringify(records));
-    else localStorage.removeItem(KEY);
+    if (records.length) storage().setItem(KEY, JSON.stringify(records));
+    else storage().removeItem(KEY);
   } catch {
     // Storage blocked or full: nothing more we can do on this device.
   }

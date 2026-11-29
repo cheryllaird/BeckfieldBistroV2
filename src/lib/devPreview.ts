@@ -1,15 +1,20 @@
-import type { StateStorage } from 'zustand/middleware';
-
 // The dev-only page preview (preview.html, src/dev/preview.tsx) renders pages
-// with factory data and no sign-in. On that page Firebase is never initialised
-// and the store persists to memory, so the preview can't reach Firebase or
-// overwrite the real app's IndexedDB state on the same origin.
+// with factory data and no sign-in. On that page Firebase is never initialised,
+// and the store, the per-bistro scope cache and the unsent-writes outbox keep
+// their data in memory, so the preview can't reach Firebase or change the real
+// app's stored state (IndexedDB, localStorage) on the same origin.
 // import.meta.env.DEV is false in production builds, so this is always false there.
 export const isDevPreview =
   import.meta.env.DEV && typeof location !== 'undefined' && location.pathname === '/preview.html';
 
-/** In-memory storage for the store's persist middleware while previewing. */
-export function createMemoryStorage(): StateStorage {
+interface SyncStorage {
+  getItem: (name: string) => string | null;
+  setItem: (name: string, value: string) => void;
+  removeItem: (name: string) => void;
+}
+
+/** In-memory key/value storage, used in place of IndexedDB and localStorage while previewing. */
+export function createMemoryStorage(): SyncStorage {
   const items = new Map<string, string>();
   return {
     getItem: (name) => items.get(name) ?? null,

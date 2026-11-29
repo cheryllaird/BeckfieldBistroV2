@@ -24,8 +24,9 @@ npm run dev            # then open /preview.html?page=library (see below)
 at phone width, run `npm run dev` and open `/preview.html?page=<name>` (`library`, `recipe`,
 `new-recipe`, `plan`, `list`, `pantry`, `settings`; no `page` lists them). It renders the page
 inside `AppLayout` with factory data (`src/dev/previewData.ts`). On that page Firebase is never
-initialised and the store persists to memory (`src/lib/devPreview.ts`), so it makes no Firebase
-calls and leaves the real app's stored state alone; writes go nowhere. It is dev-only: the
+initialised and the store, scope cache and unsent-writes outbox live in memory
+(`src/lib/devPreview.ts`), so it makes no Firebase calls and leaves the real app's stored state
+(IndexedDB, localStorage) alone; writes go nowhere. It is dev-only: the
 production build contains no preview entry.
 
 All of lint, typecheck, test and build must pass before you open or update a PR. CI runs the same.
