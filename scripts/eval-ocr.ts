@@ -6,6 +6,11 @@
 //   npm run eval:ocr -- --corpus fixtures
 //   npm run eval:ocr -- --corpus corpus [--out eval-out] [--limit 20]
 //       [--target 2400] [--threshold 160] [--no-normalize] [--no-sharpen]
+//       [--cache eval-out/ocr-cache.json]
+//
+// --cache stores each photo's Tesseract output and reuses it while the image
+// and preprocessing are unchanged, so reflow/parser tuning skips Tesseract.
+// See scripts/ocr-eval/cache.ts.
 //
 // A corpus holds <id>.jpg, <id>.truth.json and manifest.csv; see
 // scripts/ocr-eval/corpus.ts and docs/recipe-extraction.md §11.
@@ -16,6 +21,7 @@ import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 import { assessOcrQuality, getOcrEngine, preprocessForOcr, type OcrResult, type PreprocessOptions } from '../api/_utils/ocr.js';
 import { parseRecipeText } from '../api/_utils/recipeParsers.js';
+import { cacheKey, fromCached, lookup, parseCache, store } from './ocr-eval/cache.js';
 import { editedGroup, parseManifest, type TruthFile } from './ocr-eval/corpus.js';
 import { buildReportJson, renderHtml, renderMarkdown, type PhotoResult } from './ocr-eval/report.js';
 import { cer, scoreParsed, scoreText } from './ocr-eval/score.js';
@@ -29,11 +35,12 @@ const { values } = parseArgs({
     threshold: { type: 'string' },
     'no-normalize': { type: 'boolean', default: false },
     'no-sharpen': { type: 'boolean', default: false },
+    cache: { type: 'string' },
   },
 });
 
 if (!values.corpus) {
-  console.error('Usage: npm run eval:ocr -- --corpus <dir> [--out eval-out] [--limit n] [--target px] [--threshold 0-255] [--no-normalize] [--no-sharpen]');
+  console.error('Usage: npm run eval:ocr -- --corpus <dir> [--out eval-out] [--limit n] [--target px] [--threshold 0-255] [--no-normalize] [--no-sharpen] [--cache file]');
   process.exit(1);
 }
 
@@ -65,6 +72,9 @@ const limit = toNumber(values.limit, 'limit');
 const rows = parseManifest(readFileSync(manifestPath, 'utf8')).slice(0, limit);
 const engine = getOcrEngine();
 const photos: PhotoResult[] = [];
+const cachePath = values.cache;
+const cache = parseCache(cachePath && existsSync(cachePath) ? readFileSync(cachePath, 'utf8') : undefined);
+let cacheHits = 0;
 
 for (const [i, row] of rows.entries()) {
   const imagePath = path.join(corpusDir, `${row.id}.jpg`);
@@ -78,10 +88,27 @@ for (const [i, row] of rows.entries()) {
 
   let ocr: OcrResult = { text: '', rawText: '', confidence: 0, columnsReflowed: false };
   let error: string | undefined;
-  try {
-    ocr = await engine.recognize(await preprocessForOcr(image, variant));
-  } catch (err) {
-    error = err instanceof Error ? err.message : String(err);
+  const key = cacheKey(image, variant);
+  const hit = cachePath ? lookup(cache, row.id, key) : undefined;
+  if (hit) {
+    ocr = fromCached(hit);
+    cacheHits++;
+  } else {
+    try {
+      ocr = await engine.recognize(await preprocessForOcr(image, variant));
+      // Failed reads are never cached, so the next run tries Tesseract again
+      if (cachePath && ocr.lines && ocr.flatText !== undefined) {
+        store(cache, row.id, key, {
+          rawText: ocr.rawText,
+          flatText: ocr.flatText,
+          lines: ocr.lines,
+          confidence: ocr.confidence,
+          ...(ocr.fractionsRecovered !== undefined && { fractionsRecovered: ocr.fractionsRecovered }),
+        });
+      }
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
   }
   const gate = error ? { ok: false, reason: 'ocr-crashed' } : assessOcrQuality(ocr);
   const parsed = parseRecipeText(ocr.text.trim());
@@ -117,9 +144,15 @@ for (const [i, row] of rows.entries()) {
   const p = result.stages.parser;
   const stepCer = cer(p);
   console.log(
-    `[${i + 1}/${rows.length}] ${row.id}: gate ${gate.ok ? 'pass' : `fail (${gate.reason})`}, ` +
+    `[${i + 1}/${rows.length}] ${row.id}${hit ? ' (cached)' : ''}: gate ${gate.ok ? 'pass' : `fail (${gate.reason})`}, ` +
       `ingredients ${p.ingredientsMatched}/${p.ingredientsTruth}, step CER ${stepCer === null ? '—' : stepCer.toFixed(2)}, edits ${p.edits}`,
   );
+}
+
+if (cachePath) {
+  mkdirSync(path.dirname(cachePath), { recursive: true });
+  writeFileSync(cachePath, JSON.stringify(cache) + '\n');
+  console.log(`OCR cache: ${cacheHits}/${photos.length} photos reused, saved to ${cachePath}`);
 }
 
 const report = buildReportJson(photos, {

@@ -35,3 +35,5 @@ dev-dist
 # OCR eval: exported photo corpora and reports stay on the owner's machine
 corpus/
 eval-out/
+# OCR eval cache (npm run eval:ocr -- --cache): holds OCR text from the corpus
+ocr-cache*.json
