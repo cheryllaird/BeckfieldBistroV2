@@ -30,7 +30,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 ## Entries
 
 ### 2026-11-29: Merged ADRs keep saying "Proposed"
-- **Status:** open
+- **Status:** fixed in this PR (template now defaults to `Accepted` and says `Proposed` is never merged; `write-adr` says the same)
 - **Who:** agent (nightly-docs)
 - **Task:** nightly docs sync; ADRs 0018 (#229) and 0020 (#260) merged with `Status: Proposed`
 - **Friction:** `write-adr` says to write `Accepted` (the merge accepts it), but the template's
@@ -40,7 +40,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   `Proposed` is right.
 
 ### 2026-11-22: No local way to run a workflow's github-script
-- **Status:** open
+- **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/266
 - **Who:** agent (conflict-nudge / pr-sweep session)
 - **Task:** adding `.github/workflows/conflict-nudge.yml`
 - **Friction:** no `actionlint` or `act`, so the inline script could only be checked by hand

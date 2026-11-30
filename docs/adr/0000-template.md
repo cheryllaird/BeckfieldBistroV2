@@ -1,6 +1,8 @@
 # NNNN. Title in the imperative ("Use X for Y")
 
-- **Status:** Proposed | Accepted | Superseded by [NNNN](NNNN-file.md) | Deprecated
+- **Status:** Accepted
+  <!-- Write Accepted: the ADR merges with its change and the merge accepts it. Never merge an
+  ADR as Proposed. Later status edits: Superseded by [NNNN](NNNN-file.md), or Deprecated. -->
 - **Date:** YYYY-MM-DD
 - **Deciders:** who approved it (the PR reviewer, at minimum)
 - **PR:** link, once known
