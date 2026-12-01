@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Plus, Trash2, Loader } from 'lucide-react';
-import type { Recipe, Ingredient, IngredientSection } from '../../types';
+import { Loader } from 'lucide-react';
+import type { Recipe, IngredientSection } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { SourceInput } from './SourceInput';
 import { CoverImagePicker } from './CoverImagePicker';
+import { IngredientSectionsEditor } from './IngredientSectionsEditor';
+import { MethodStepsEditor } from './MethodStepsEditor';
 
 /**
  * Tidies a hand-typed recipe link. Accepts a bare host ("bbcgoodfood.com/x")
@@ -86,49 +88,6 @@ export function RecipeForm({ initial, knownSources, onSave, onCancel, isSaving }
     });
   };
 
-  const addSection = () =>
-    setSections((prev) => [
-      ...prev,
-      { title: '', ingredients: [{ name: '', quantity: 0, unit: '', originalText: '' }] },
-    ]);
-
-  const updateSectionTitle = (sIdx: number, title: string) =>
-    setSections((prev) => prev.map((s, i) => (i === sIdx ? { ...s, title } : s)));
-
-  const removeSection = (sIdx: number) =>
-    setSections((prev) => prev.filter((_, i) => i !== sIdx));
-
-  const addIngredient = (sIdx: number) =>
-    setSections((prev) =>
-      prev.map((s, i) =>
-        i === sIdx
-          ? { ...s, ingredients: [...s.ingredients, { name: '', quantity: 0, unit: '', originalText: '' }] }
-          : s
-      )
-    );
-
-  const updateIngredient = (sIdx: number, iIdx: number, field: keyof Ingredient, value: string | number) =>
-    setSections((prev) =>
-      prev.map((s, si) =>
-        si === sIdx
-          ? { ...s, ingredients: s.ingredients.map((ing, ii) => (ii === iIdx ? { ...ing, [field]: value } : ing)) }
-          : s
-      )
-    );
-
-  const removeIngredient = (sIdx: number, iIdx: number) =>
-    setSections((prev) =>
-      prev.map((s, si) =>
-        si === sIdx ? { ...s, ingredients: s.ingredients.filter((_, ii) => ii !== iIdx) } : s
-      )
-    );
-
-  const addStep = () => setSteps((prev) => [...prev, '']);
-  const updateStep = (idx: number, value: string) =>
-    setSteps((prev) => prev.map((s, i) => (i === idx ? value : s)));
-  const removeStep = (idx: number) =>
-    setSteps((prev) => prev.filter((_, i) => i !== idx));
-
   return (
     <div className="flex flex-col gap-5">
       {/* Basic info */}
@@ -184,102 +143,9 @@ export function RecipeForm({ initial, knownSources, onSave, onCancel, isSaving }
         <CoverImagePicker value={coverImage} onChange={setCoverImage} />
       </section>
 
-      {/* Ingredients */}
-      <section className="flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Ingredients</h3>
-        {sections.map((section, sIdx) => (
-          <div key={sIdx} className="flex flex-col gap-2">
-            {/* Section header row */}
-            <div className="flex items-center gap-2">
-              <Input
-                placeholder={sections.length > 1 ? 'Section name, e.g. For the dressing' : 'Section name (optional)'}
-                value={section.title}
-                onChange={(e) => updateSectionTitle(sIdx, e.target.value)}
-                className="flex-1 text-sm font-medium"
-              />
-              {sections.length > 1 && (
-                <button
-                  onClick={() => removeSection(sIdx)}
-                  className="text-slate-300 hover:text-red-400 transition-colors shrink-0"
-                  aria-label="Remove section"
-                >
-                  <Trash2 size={15} />
-                </button>
-              )}
-            </div>
+      <IngredientSectionsEditor sections={sections} setSections={setSections} />
 
-            {/* Ingredients in this section */}
-            <div className={sections.length > 1 ? 'pl-3 border-l-2 border-amber-100 flex flex-col gap-2' : 'flex flex-col gap-2'}>
-              {section.ingredients.map((ing, iIdx) => (
-                <div key={iIdx} className="flex gap-2 items-start">
-                  <div className="grid grid-cols-[1fr_70px_60px] gap-1.5 flex-1">
-                    <Input
-                      placeholder="Ingredient"
-                      value={ing.name}
-                      onChange={(e) => updateIngredient(sIdx, iIdx, 'name', e.target.value)}
-                    />
-                    <Input
-                      placeholder="Qty"
-                      type="number"
-                      min={0}
-                      step={0.1}
-                      value={ing.quantity || ''}
-                      onChange={(e) => updateIngredient(sIdx, iIdx, 'quantity', parseFloat(e.target.value) || 0)}
-                    />
-                    <Input
-                      placeholder="Unit"
-                      value={ing.unit}
-                      onChange={(e) => updateIngredient(sIdx, iIdx, 'unit', e.target.value)}
-                    />
-                  </div>
-                  <button
-                    onClick={() => removeIngredient(sIdx, iIdx)}
-                    className="mt-2 text-slate-300 hover:text-red-400 transition-colors shrink-0"
-                    aria-label="Remove ingredient"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ))}
-              <Button variant="ghost" size="sm" onClick={() => addIngredient(sIdx)}>
-                <Plus size={13} /> Add ingredient
-              </Button>
-            </div>
-          </div>
-        ))}
-        <Button variant="ghost" size="sm" onClick={addSection}>
-          <Plus size={13} /> Add section
-        </Button>
-      </section>
-
-      {/* Steps */}
-      <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Method</h3>
-        {steps.map((step, idx) => (
-          <div key={idx} className="flex gap-2 items-start">
-            <span className="mt-2.5 shrink-0 w-5 h-5 rounded-full bg-amber-100 text-amber-700 text-xs font-bold flex items-center justify-center">
-              {idx + 1}
-            </span>
-            <textarea
-              value={step}
-              onChange={(e) => updateStep(idx, e.target.value)}
-              placeholder={`Step ${idx + 1}`}
-              rows={2}
-              className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 resize-none transition-colors"
-            />
-            <button
-              onClick={() => removeStep(idx)}
-              className="mt-2.5 text-slate-300 hover:text-red-400 transition-colors shrink-0"
-              aria-label="Remove step"
-            >
-              <Trash2 size={15} />
-            </button>
-          </div>
-        ))}
-        <Button variant="ghost" size="sm" onClick={addStep}>
-          <Plus size={13} /> Add step
-        </Button>
-      </section>
+      <MethodStepsEditor steps={steps} setSteps={setSteps} />
 
       {/* Actions */}
       <div className="flex gap-2 pt-2">
