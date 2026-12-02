@@ -1,27 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Clock,
-  Users,
-  CalendarPlus,
-  Trash2,
-  Edit,
-  MoreVertical,
-  ExternalLink,
-  ScanText,
-  UtensilsCrossed,
-  Share2,
-} from 'lucide-react';
+import { ArrowLeft, Clock, Users, CalendarPlus } from 'lucide-react';
 import { useStore } from '../../store';
 import { useSwipeNavigate } from '../../hooks/useSwipeNavigate';
 import { Button } from '../../components/ui/Button';
-import { recipeSourceLabel } from '../../lib/utils';
 import { PlanDateModal } from './PlanDateModal';
 import { ShareModal } from './ShareModal';
 import { ImageViewerModal } from './ImageViewerModal';
 import { IngredientsTab } from './IngredientsTab';
 import { MethodSteps } from './MethodSteps';
+import { RecipeHero } from './RecipeHero';
 
 type Tab = 'ingredients' | 'method';
 
@@ -33,12 +21,9 @@ export function RecipeDetailPage() {
   const recipe = recipes.find((r) => r.id === id);
   const [tab, setTab] = useState<Tab>('ingredients');
   const [servings, setServings] = useState(recipe?.servings ?? 2);
-  const [imgError, setImgError] = useState(false);
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [viewingImage, setViewingImage] = useState<{ src: string; title: string } | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   const tabs: Tab[] = ['ingredients', 'method'];
   const tabIndex = tabs.indexOf(tab);
@@ -52,17 +37,6 @@ export function RecipeDetailPage() {
     onPrev: () => setTab(tabs[tabIndex - 1]),
   });
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [menuOpen]);
-
   if (!recipe) {
     return (
       <div className="flex flex-col items-center gap-4 py-20 text-center">
@@ -75,7 +49,6 @@ export function RecipeDetailPage() {
   }
 
   const handleDelete = () => {
-    setMenuOpen(false);
     if (confirm(`Delete "${recipe.title}"? This cannot be undone.`)) {
       deleteRecipe(recipe.id);
       navigate('/recipes');
@@ -84,90 +57,13 @@ export function RecipeDetailPage() {
 
   return (
     <div className="flex-1 flex flex-col gap-0 animate-in">
-      {/* Cover image */}
-      <div className="relative -mx-4 -mt-4 aspect-[16/9] max-h-[50vh] bg-slate-100 mb-4 overflow-hidden">
-        {recipe.coverImage && !imgError ? (
-          <img
-            src={recipe.coverImage}
-            alt={recipe.title}
-            className="w-full h-full object-cover"
-            onError={() => setImgError(true)}
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-slate-300">
-            <UtensilsCrossed size={64} />
-          </div>
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent" />
-
-        {/* Kebab menu — top right overlay */}
-        <div className="absolute top-3 right-3" ref={menuRef}>
-          <button
-            onClick={() => setMenuOpen((v) => !v)}
-            className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center transition-colors"
-            aria-label="More options"
-          >
-            <MoreVertical size={16} />
-          </button>
-
-          {menuOpen && (
-            <div className="absolute right-0 top-10 bg-white rounded-xl shadow-lg border border-slate-100 py-1 min-w-[200px] z-50">
-              <button
-                onClick={() => { navigate(`/recipes/${recipe.id}/edit`); setMenuOpen(false); }}
-                className="flex items-center gap-2.5 w-full px-4 py-2.5 text-sm text-slate-700 whitespace-nowrap hover:bg-slate-50 transition-colors"
-              >
-                <Edit size={14} /> Edit recipe
-              </button>
-
-              {recipe.originalImage && (
-                <button
-                  onClick={() => {
-                    setViewingImage({ src: recipe.originalImage!, title: 'Original image' });
-                    setMenuOpen(false);
-                  }}
-                  className="flex items-center gap-2.5 w-full px-4 py-2.5 text-sm text-slate-700 whitespace-nowrap hover:bg-slate-50 transition-colors"
-                >
-                  <ScanText size={14} /> View original image
-                </button>
-              )}
-
-              <button
-                onClick={() => { setShareModalOpen(true); setMenuOpen(false); }}
-                className="flex items-center gap-2.5 w-full px-4 py-2.5 text-sm text-slate-700 whitespace-nowrap hover:bg-slate-50 transition-colors"
-              >
-                <Share2 size={14} /> Share recipe
-              </button>
-
-              <div className="my-1 border-t border-slate-100" />
-
-              <button
-                onClick={handleDelete}
-                className="flex items-center gap-2.5 w-full px-4 py-2.5 text-sm text-red-600 whitespace-nowrap hover:bg-red-50 transition-colors"
-              >
-                <Trash2 size={14} /> Delete recipe
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Title overlay */}
-        <div className="absolute bottom-0 left-0 right-0 p-4">
-          <h1 className="text-xl font-bold text-white leading-tight">{recipe.title}</h1>
-          {recipe.sourceUrl ? (
-            <a
-              href={recipe.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-sm text-white/70 mt-0.5 hover:text-white transition-colors"
-            >
-              {recipeSourceLabel(recipe)}
-              <ExternalLink size={12} />
-            </a>
-          ) : (
-            <p className="text-sm text-white/70 mt-0.5">{recipeSourceLabel(recipe)}</p>
-          )}
-        </div>
-      </div>
+      <RecipeHero
+        recipe={recipe}
+        onEdit={() => navigate(`/recipes/${recipe.id}/edit`)}
+        onViewOriginal={() => setViewingImage({ src: recipe.originalImage!, title: 'Original image' })}
+        onShare={() => setShareModalOpen(true)}
+        onDelete={handleDelete}
+      />
 
       {/* Meta info */}
       <div className="flex items-center gap-3 flex-wrap mb-4">
