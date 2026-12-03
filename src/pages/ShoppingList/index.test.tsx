@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -197,5 +197,70 @@ describe('ShoppingListPage — header', () => {
 
     await user.click(screen.getByRole('button', { name: 'Immediate' }));
     expect(screen.getByRole('button', { name: /milk/ })).toBeInTheDocument();
+  });
+});
+
+describe('ShoppingListPage — drag to reorder', () => {
+  const rowOf = (name: string) =>
+    screen.getByRole('button', { name: `Edit ${name}` }).closest('[data-drag-index]') as HTMLElement;
+  const startDrag = (name: string) => {
+    const row = rowOf(name);
+    fireEvent.mouseDown(row.firstElementChild as HTMLElement);
+    fireEvent.dragStart(row);
+  };
+  const order = () => useStore.getState().shoppingItems.map((i) => i.id);
+
+  beforeEach(() => {
+    useStore.setState({
+      shoppingItems: [
+        makeShoppingItem({ id: 'eggs', name: 'eggs', listType: 'immediate' }),
+        makeShoppingItem({ id: 'salt', name: 'salt', listType: 'stock-up' }),
+        makeShoppingItem({ id: 'flour', name: 'flour', listType: 'immediate' }),
+        makeShoppingItem({ id: 'milk', name: 'milk', listType: 'immediate' }),
+        makeShoppingItem({ id: 'jam', name: 'jam', checked: true, listType: 'immediate' }),
+      ],
+    });
+  });
+
+  it('moves a dragged item to the drop position, leaves the other list in place, and can be undone', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: /Edit$/ }));
+
+    startDrag('eggs');
+    fireEvent.dragEnter(rowOf('milk'));
+    fireEvent.dragEnd(rowOf('eggs'));
+
+    expect(order()).toEqual(['flour', 'salt', 'milk', 'eggs', 'jam']);
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(order()).toEqual(['eggs', 'salt', 'flour', 'milk', 'jam']);
+  });
+
+  it('does nothing when an item is dropped where it started', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: /Edit$/ }));
+
+    startDrag('flour');
+    fireEvent.dragEnter(rowOf('flour'));
+    fireEvent.dragEnd(rowOf('flour'));
+
+    expect(order()).toEqual(['eggs', 'salt', 'flour', 'milk', 'jam']);
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  it('finishes a drag on a window-level touch end', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: /Edit$/ }));
+
+    startDrag('milk');
+    fireEvent.dragEnter(rowOf('eggs'));
+    act(() => {
+      window.dispatchEvent(new Event('touchend'));
+    });
+
+    expect(order()).toEqual(['milk', 'salt', 'eggs', 'flour', 'jam']);
   });
 });

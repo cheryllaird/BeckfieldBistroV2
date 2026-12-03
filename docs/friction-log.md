@@ -29,6 +29,18 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-03: Hook tests named `.test.ts` silently run without a DOM
+- **Status:** open
+- **Who:** agent (nightly-cleanup)
+- **Task:** extracting `useDragReorder` from the shopping list page with `renderHook` tests
+- **Friction:** `vitest.config.ts` picks the environment by extension: `*.test.ts` runs in the
+  `unit` project (node), `*.test.tsx` in `dom` (jsdom). A hook test with no JSX is naturally
+  `.test.ts`, and fails with `ReferenceError: document is not defined`. One wasted test run.
+  The rule is in `.claude/agents/test-writer.md`, but not where you look when writing tests
+  without that subagent (AGENTS.md "Tests" row, `vitest.config.ts`).
+- **Suggested fix:** add "hook and component tests must be `.test.tsx`, even without JSX" to the
+  AGENTS.md "Tests" row and the comment on the `unit` project in `vitest.config.ts`.
+
 ### 2026-11-29: Merged ADRs keep saying "Proposed"
 - **Status:** open
 - **Who:** agent (nightly-docs)
