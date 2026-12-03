@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { useSwipeNavigate } from '../../hooks/useSwipeNavigate';
 import { ArrowUpDown } from 'lucide-react';
 import { useStore } from '../../store';
@@ -15,6 +15,7 @@ import { EmptyListState } from './EmptyListState';
 import { ManualAddInput } from './ManualAddInput';
 import { ShoppingListHeader, ListTabs, type Mode } from './ShoppingListHeader';
 import { LIST_TABS } from './listTabs';
+import { useDragReorder } from './useDragReorder';
 
 const listTypeOf = (item: ShoppingItem): ShoppingListType => item.listType ?? 'immediate';
 
@@ -39,10 +40,6 @@ export function ShoppingListPage() {
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
   const showToast = (message: string) => setToast({ id: Date.now(), message });
-  const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
-  const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
-  const draggingItemIdRef = useRef<string | null>(null);
-  const dropTargetIndexRef = useRef<number | null>(null);
   // Swipe-between-lists gesture. The inner listBodyRef element slides.
   const listBodyRef = useRef<HTMLDivElement>(null);
 
@@ -146,64 +143,10 @@ export function ShoppingListPage() {
     });
   };
 
-  const handleDragStart = (itemId: string) => {
-    setDraggingItemId(itemId);
-    draggingItemIdRef.current = itemId;
-  };
-
-  const handleDragEnter = (index: number) => {
-    setDropTargetIndex(index);
-    dropTargetIndexRef.current = index;
-  };
-
-  const handleDragEnd = () => {
-    const itemId = draggingItemIdRef.current;
-    const targetIndex = dropTargetIndexRef.current;
-    // Clear visual state first so the item never stays looking dragged.
-    setDraggingItemId(null);
-    setDropTargetIndex(null);
-    draggingItemIdRef.current = null;
-    dropTargetIndexRef.current = null;
-    if (itemId && targetIndex !== null) {
-      const sourceIndex = unchecked.findIndex((i) => i.id === itemId);
-      if (sourceIndex !== -1 && sourceIndex !== targetIndex) {
-        pushHistory();
-        const items = [...unchecked];
-        const [moved] = items.splice(sourceIndex, 1);
-        items.splice(targetIndex, 0, moved);
-        reorderShoppingItems(withActiveList([...items, ...checked]));
-      }
-    }
-  };
-
-  const handleDragEndRef = useRef(handleDragEnd);
-  useLayoutEffect(() => {
-    handleDragEndRef.current = handleDragEnd;
+  const drag = useDragReorder(unchecked, (reordered) => {
+    pushHistory();
+    reorderShoppingItems(withActiveList([...reordered, ...checked]));
   });
-
-  // Guaranteed fallback: clear drag state on any window-level touch end,
-  // in case mobile browsers consume touchend before it reaches the hook's listeners.
-  useEffect(() => {
-    const onGlobalTouchEnd = () => {
-      if (draggingItemIdRef.current !== null) handleDragEndRef.current();
-    };
-    window.addEventListener('touchend', onGlobalTouchEnd);
-    window.addEventListener('touchcancel', onGlobalTouchEnd);
-    return () => {
-      window.removeEventListener('touchend', onGlobalTouchEnd);
-      window.removeEventListener('touchcancel', onGlobalTouchEnd);
-    };
-  }, []);
-
-  const previewUnchecked = (() => {
-    if (!draggingItemId || dropTargetIndex === null) return unchecked;
-    const sourceIndex = unchecked.findIndex((i) => i.id === draggingItemId);
-    if (sourceIndex === -1 || sourceIndex === dropTargetIndex) return unchecked;
-    const items = [...unchecked];
-    const [moved] = items.splice(sourceIndex, 1);
-    items.splice(dropTargetIndex, 0, moved);
-    return items;
-  })();
 
   const sheetItem = sheetItemId ? shoppingItems.find((i) => i.id === sheetItemId) : undefined;
   const closeSheet = useCallback(() => setSheetItemId(null), []);
@@ -277,7 +220,7 @@ export function ShoppingListPage() {
             </button>
           </div>
         )}
-        {(mode === 'shop' ? unchecked : previewUnchecked).map((item, index) =>
+        {(mode === 'shop' ? unchecked : drag.preview).map((item, index) =>
           mode === 'shop' ? (
             <ShopItem key={item.id} item={item} onToggle={() => handleToggle(item.id)} />
           ) : (
@@ -286,14 +229,14 @@ export function ShoppingListPage() {
               item={item}
               isDraggable={true}
               dragIndex={index}
-              isBeingDragged={item.id === draggingItemId}
+              isBeingDragged={item.id === drag.draggingId}
               onOpen={() => setSheetItemId(item.id)}
-              onDragStart={() => handleDragStart(item.id)}
-              onDragEnter={() => handleDragEnter(index)}
-              onDragEnd={handleDragEnd}
-              onGripPointerDown={() => handleDragStart(item.id)}
-              onDragEnterAt={(idx) => handleDragEnter(idx)}
-              onTouchDragEnd={handleDragEnd}
+              onDragStart={() => drag.start(item.id)}
+              onDragEnter={() => drag.enter(index)}
+              onDragEnd={drag.end}
+              onGripPointerDown={() => drag.start(item.id)}
+              onDragEnterAt={drag.enter}
+              onTouchDragEnd={drag.end}
             />
           )
         )}
