@@ -23,7 +23,7 @@ Documents in scope:
 - `AGENTS.md`: commands, architecture map, file paths, rules.
 - `docs/APP_SPECIFICATION.md`: behaviour of changed features.
 - `docs/recipe-extraction.md`: if `api/extract-recipe.ts`, `api/_utils/ocr.ts`,
-  `api/_utils/recipeParsers.ts` or `src/lib/recipeExtraction.ts` changed.
+  `api/_utils/recipeParsers.ts`, `api/_utils/recipeTextParser.ts` or `src/lib/recipeExtraction.ts` changed.
 - `README.md`: setup, env vars (compare with `.env.example`), scripts (compare with `package.json`).
 - `docs/adr/README.md`: index matches the ADR files and their status lines.
 - `.claude/agents/*.md` and `.claude/skills/*/SKILL.md`: referenced paths and scripts exist.

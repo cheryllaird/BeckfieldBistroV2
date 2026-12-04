@@ -4,8 +4,8 @@ import { getUser } from './_utils/auth.js';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { decryptSecret, type EncryptedValue } from './_utils/crypto.js';
 import { getOcrEngine, preprocessForOcr, assessOcrQuality, type OcrResult } from './_utils/ocr.js';
+import { parseRecipeText } from './_utils/recipeTextParser.js';
 import {
-  parseRecipeText,
   buildIngredientSections,
   flattenInstructions,
   parseIsoDuration,
