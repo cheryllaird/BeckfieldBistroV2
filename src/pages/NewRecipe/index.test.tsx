@@ -17,6 +17,9 @@ vi.mock('../../lib/recipeExtraction', async (importOriginal) => ({
   extractRecipeFromText: (...args: unknown[]) => extractRecipeFromText(...args),
 }));
 
+const track = vi.fn();
+vi.mock('../../lib/usage', () => ({ track: (e: unknown) => track(e) }));
+
 let online = true;
 vi.mock('../../hooks/useOnlineStatus', () => ({ useOnlineStatus: () => ({ isOnline: online }) }));
 
@@ -28,6 +31,7 @@ beforeEach(() => {
   useStore.setState({ hasGeminiApiKey: true });
   extractRecipeFromUrl.mockReset().mockRejectedValue(new RecipeExtractionError(BLOCKED));
   extractRecipeFromText.mockReset();
+  track.mockReset();
   online = true;
 });
 afterEach(() => vi.restoreAllMocks());
@@ -103,6 +107,7 @@ describe('NewRecipePage Paste text tab', () => {
     const saved = addRecipe.mock.calls[0][0];
     expect(saved.importMeta).toMatchObject({ method: 'text', extractionMethod: 'text+gemini' });
     expect(saved.sourceUrl).toBe('https://recipes.example.com/soup');
+    expect(track.mock.calls.map(([e]) => `${e.event}:${e.value}`)).toEqual(['import_started:text', 'import_saved:text']);
   });
 
   it('keeps its error on the Paste text tab', async () => {

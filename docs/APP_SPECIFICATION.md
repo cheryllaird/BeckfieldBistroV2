@@ -192,9 +192,14 @@ Extraction runs on **each user's own Google Gemini API key**:
 - **Storage:** every recipe the user creates, extracts, or accepts from a share
   lives in the bistro they're viewing and syncs across all its members' devices.
 - **Hidden import metadata:** a recipe created from New Recipe stores `importMeta` (how it was
-  added: URL, photo or manual; the extraction route; which of title, ingredients and steps were
+  added: URL, pasted text, photo or manual; the extraction route; which of title, ingredients and steps were
   edited before the first save). Meal entries store `addedFrom` (plan, recipe detail or library).
   Neither is shown or shared; they feed the usage report (ADR 0017).
+- **Anonymous usage counters:** the app counts, without any user or bistro id, recipe imports
+  started, saved and abandoned (by URL, pasted text, photo or manual), how many items the store cupboard kept
+  off each generated shopping list (bucketed), and whether it runs installed or in a browser
+  (once per launch). Counts go to `POST /api/track` and only while online in production builds;
+  nothing is queued or stored on the device (ADR 0022).
 - **Adding a recipe:** an **Add recipe** button floats centred above the bottom nav and opens
   New Recipe, where the user picks URL, Photo or Manual.
 - **Search:** the library is filterable live by **title, source, or any ingredient
