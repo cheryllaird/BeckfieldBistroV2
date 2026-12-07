@@ -59,6 +59,18 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** review or close the queued nightly PRs, or have `nightly-cleanup` skip the
   run (no PR) when three or more `agent:nightly` cleanup PRs are already open.
 
+### 2026-12-03: Hook tests named `.test.ts` silently run without a DOM
+- **Status:** open
+- **Who:** agent (nightly-cleanup)
+- **Task:** extracting `useDragReorder` from the shopping list page with `renderHook` tests
+- **Friction:** `vitest.config.ts` picks the environment by extension: `*.test.ts` runs in the
+  `unit` project (node), `*.test.tsx` in `dom` (jsdom). A hook test with no JSX is naturally
+  `.test.ts`, and fails with `ReferenceError: document is not defined`. One wasted test run.
+  The rule is in `.claude/agents/test-writer.md`, but not where you look when writing tests
+  without that subagent (AGENTS.md "Tests" row, `vitest.config.ts`).
+- **Suggested fix:** add "hook and component tests must be `.test.tsx`, even without JSX" to the
+  AGENTS.md "Tests" row and the comment on the `unit` project in `vitest.config.ts`.
+
 ### 2026-11-29: Merged ADRs keep saying "Proposed"
 - **Status:** fixed in this PR (template now defaults to `Accepted` and says `Proposed` is never merged; `write-adr` says the same)
 - **Who:** agent (nightly-docs)
