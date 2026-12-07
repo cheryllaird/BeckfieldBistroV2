@@ -15,6 +15,7 @@ import { UrlInput } from './UrlInput';
 import { ImageCropper } from '../../components/ImageCropper';
 import { CameraCapture } from '../../components/CameraCapture';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useImportTracking } from './useImportTracking';
 
 type CaptureMode = 'url' | 'text' | 'upload' | 'manual';
 type ExtractMode = Exclude<CaptureMode, 'manual'>;
@@ -72,6 +73,9 @@ export function NewRecipePage() {
   // recipe was imported and what the user corrected. A new extraction replaces it.
   const extractionRef = useRef<{ method: 'url' | 'photo' | 'text'; extractionMethod?: string; draft: Partial<Recipe> } | null>(null);
 
+  // Anonymous started/saved/abandoned counts. Editing isn't an import.
+  const importTracking = useImportTracking(!editId, !editId && !!prefillTitle);
+
   // Runs a URL or pasted-text extraction and opens the result in the form.
   // `sourceUrl` is recorded on the recipe; an error stays on the tab it came from.
   const extractToDraft = async (
@@ -80,6 +84,7 @@ export function NewRecipePage() {
     sourceUrl: string,
     fallbackMessage: string,
   ) => {
+    importTracking.begin(tab);
     setIsExtracting(true);
     setExtractError(null);
     try {
@@ -123,6 +128,7 @@ export function NewRecipePage() {
 
   const handleCropConfirm = async (croppedDataUrl: string) => {
     setCropSrc(null);
+    importTracking.begin('photo');
     setStage('preparing');
     setIsExtracting(true);
     setExtractError(null);
@@ -171,10 +177,13 @@ export function NewRecipePage() {
             }
           : { method: 'manual' };
         await addRecipe({ ...recipe, importMeta, id: generateId(), createdAt: now, updatedAt: now });
+        importTracking.saved(importMeta.method);
         navigate('/recipes');
       }
     } catch (err) {
       if (err instanceof Error && err.message === 'SAVE_TIMEOUT') {
+        // Queued offline: it will save, so it counts as saved.
+        if (!isEditMode) importTracking.saved(extractionRef.current?.method ?? 'manual');
         navigate(isEditMode && existingRecipe ? `/recipes/${existingRecipe.id}` : '/recipes');
       } else {
         console.error('Failed to save recipe:', err);
@@ -220,7 +229,12 @@ export function NewRecipePage() {
             return (
               <button
                 key={key}
-                onClick={() => !disabled && setMode(key as CaptureMode)}
+                onClick={() => {
+                  if (disabled) return;
+                  setMode(key as CaptureMode);
+                  // The manual form with an extracted draft is still that import.
+                  if (key === 'manual' && !extractionRef.current) importTracking.begin('manual');
+                }}
                 disabled={disabled}
                 aria-disabled={disabled}
                 title={disabled ? 'Requires internet connection' : undefined}
