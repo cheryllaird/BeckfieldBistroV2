@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { stripWebClutter } from './pastedText';
-import { parseRecipeText } from './recipeParsers';
+import { parseRecipeText } from './recipeTextParser';
 
 // A recipe copied straight off a supermarket-style recipe page.
 const COPIED_PAGE = [
