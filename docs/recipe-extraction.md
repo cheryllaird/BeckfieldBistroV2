@@ -178,11 +178,12 @@ uses 2048/0.9, which stays under the endpoint's 8 MB body limit.
 
 ### 5.4 Shared Gemini retry — `callGeminiWithRetry(genAI, parts, systemInstruction?)`
 - `PRIMARY = gemini-3.1-flash-lite`, `FALLBACK = gemini-3.5-flash`.
-- Retries the primary **once** (after 1 s) on a **503 overload** or a **call timeout**,
-  then uses the fallback; a **429
+- Retries the primary **once** (after 1 s) on a **503 overload**, then uses the
+  fallback. A primary call that **times out** goes straight to the fallback; a **429
   rate‑limit** skips straight to the fallback model (separate quota bucket).
-- **Time budget (#275).** Every call is capped at `GEMINI_CALL_TIMEOUT_MS` (20 s) and
-  at what's left of the request's `REQUEST_BUDGET_MS` (50 s, counted from the start of
+- **Time budget (#275).** Primary calls are capped at `PRIMARY_CALL_TIMEOUT_MS` (12 s),
+  because an overloaded primary tends to hang rather than answer. The fallback may use
+  whatever is left of the request's `REQUEST_BUDGET_MS` (50 s, counted from the start of
   the handler, under Vercel's 60 s `maxDuration`). With less than `MIN_REMAINING_MS`
   (15 s) left, no further Gemini call starts (`DeadlineError`) and the photo path skips
   OCR, so the user gets the 503 "high demand, try again" message instead of a

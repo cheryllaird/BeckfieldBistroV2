@@ -40,7 +40,7 @@ vi.mock('./_utils/safeFetch.js', async (importOriginal) => ({
   safeFetchText: (...args: unknown[]) => safeFetchText(...args),
 }));
 
-import handler, { GEMINI_CALL_TIMEOUT_MS } from './extract-recipe';
+import handler, { PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS } from './extract-recipe';
 import { UnsafeUrlError } from './_utils/safeFetch';
 import { BAD_URL_MESSAGE, BLOCKED_SITE_MESSAGE } from './_utils/fetchErrors';
 
@@ -149,17 +149,16 @@ describe('extract-recipe time budget (#275)', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('caps every Gemini call and moves past a stuck primary to the fallback', async () => {
+  it('a hung primary goes straight to the fallback, which gets the rest of the budget', async () => {
     generateContent
-      .mockImplementationOnce(async () => { clock += GEMINI_CALL_TIMEOUT_MS; throw timedOut(); })
-      .mockImplementationOnce(async () => { clock += 2_000; throw timedOut(); })
-      .mockResolvedValueOnce(geminiText(RECIPE_JSON));
+      .mockImplementationOnce(async () => { clock += PRIMARY_CALL_TIMEOUT_MS; throw timedOut(); })
+      .mockImplementationOnce(async () => { clock += 26_000; return geminiText(RECIPE_JSON); });
     const res = await call();
 
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(modelsCalled()).toEqual(['gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash']);
-    expect(timeoutsUsed().every((t) => t > 0 && t <= GEMINI_CALL_TIMEOUT_MS)).toBe(true);
-    expect(timingLines(log)[0]).toContain('visionModel=gemini-3.5-flash visionAttempts=3');
+    expect(modelsCalled()).toEqual(['gemini-3.1-flash-lite', 'gemini-3.5-flash']);
+    expect(timeoutsUsed()).toEqual([PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS - PRIMARY_CALL_TIMEOUT_MS]);
+    expect(timingLines(log)[0]).toContain('visionModel=gemini-3.5-flash visionAttempts=2');
   });
 
   it('retries an overloaded primary once, then uses the fallback', async () => {
@@ -176,12 +175,13 @@ describe('extract-recipe time budget (#275)', () => {
 
   it('never lets a call run past the budget', async () => {
     generateContent
-      .mockImplementationOnce(async () => { clock += 35_000; throw overloaded(); })
+      .mockImplementationOnce(async () => { clock += 10_000; throw overloaded(); })
+      .mockImplementationOnce(async () => { clock += 20_000; throw overloaded(); })
       .mockResolvedValueOnce(geminiText(RECIPE_JSON));
     await call();
 
-    // 35 s used of the 50 s budget: the retry may only take the 15 s left.
-    expect(timeoutsUsed()).toEqual([GEMINI_CALL_TIMEOUT_MS, 15_000]);
+    // 30 s used of the 50 s budget: the fallback may only take the 20 s left.
+    expect(timeoutsUsed()).toEqual([PRIMARY_CALL_TIMEOUT_MS, PRIMARY_CALL_TIMEOUT_MS, 20_000]);
   });
 
   it('stops with "busy, try again" when the deadline is reached, without starting OCR', async () => {
@@ -215,7 +215,7 @@ describe('extract-recipe time budget (#275)', () => {
     const res = await call();
 
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(generateContent).toHaveBeenCalledTimes(2); // retried, not a 502
+    expect(modelsCalled()).toEqual(['gemini-3.1-flash-lite', 'gemini-3.5-flash']); // fallback, not a 502
   });
 
   it('a timed-out fallback with OCR unreadable says Gemini is busy', async () => {
@@ -223,7 +223,7 @@ describe('extract-recipe time budget (#275)', () => {
     recognize.mockRejectedValue(new Error('tesseract crashed'));
     const res = await call();
 
-    expect(generateContent).toHaveBeenCalledTimes(3);
+    expect(generateContent).toHaveBeenCalledTimes(2); // primary once, then fallback
     expect(res.status).toHaveBeenCalledWith(503);
     expect(res.json).toHaveBeenCalledWith({ error: BUSY });
   });

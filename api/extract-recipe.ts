@@ -218,8 +218,11 @@ export class DeadlineError extends Error {
 
 // Time budget for one extraction request, all Gemini calls included.
 export const REQUEST_BUDGET_MS = 50_000;
-// Longest any single Gemini call may run (also capped by what's left of the budget).
-export const GEMINI_CALL_TIMEOUT_MS = 20_000;
+// Longest a call to the primary model may run. When the primary is overloaded
+// it tends to hang rather than answer, so it gets a short leash and a hang goes
+// straight to the fallback, which then has the rest of the budget: on
+// 2026-12-07 the fallback needed 26 s while the primary hung for 38–49 s (#275).
+export const PRIMARY_CALL_TIMEOUT_MS = 12_000;
 // Don't start a Gemini call or OCR with less than this left: neither reliably
 // finishes in less, so starting would only push the request into Vercel's limit.
 export const MIN_REMAINING_MS = 15_000;
@@ -262,12 +265,12 @@ function generateWithModel(
   return model.generateContent(parts).then((r) => r.response.text());
 }
 
-// How long the next Gemini call may run, or a DeadlineError when too little of
-// the request's budget is left to start one.
-function nextCallTimeout(remainingMs: () => number): number {
+// How long the next Gemini call may run (at most `capMs`, never past the
+// request's budget), or a DeadlineError when too little is left to start one.
+function nextCallTimeout(remainingMs: () => number, capMs = Infinity): number {
   const left = remainingMs();
   if (left < MIN_REMAINING_MS) throw new DeadlineError();
-  return Math.min(GEMINI_CALL_TIMEOUT_MS, left);
+  return Math.min(capMs, left);
 }
 
 async function callGeminiWithRetry(
@@ -279,27 +282,31 @@ async function callGeminiWithRetry(
 ): Promise<string> {
   const PRIMARY = 'gemini-3.1-flash-lite';
   const FALLBACK = 'gemini-3.5-flash';
-  // One retry of the primary on a transient 503 overload or a call timeout,
-  // then the fallback model. A rate-limit (429) does NOT retry the same model —
-  // retrying wastes the daily RPD allowance — it drops straight to the
-  // fallback's separate quota bucket. RECITATION and any other error are
-  // surfaced to the caller to handle. Every call is capped by
-  // GEMINI_CALL_TIMEOUT_MS and the request's remaining budget (#275).
+  // One retry of the primary on a transient 503 overload, then the fallback
+  // model. A primary call that times out (PRIMARY_CALL_TIMEOUT_MS) is not
+  // retried: it goes straight to the fallback, which may use the rest of the
+  // budget (#275). A rate-limit (429) does NOT retry the same model — retrying
+  // wastes the daily RPD allowance — it drops straight to the fallback's
+  // separate quota bucket. RECITATION and any other error are surfaced to the
+  // caller to handle.
   const backoffsMs = [0, 1000];
   let lastPrimaryError: unknown = null;
+  let attempts = 0;
 
   for (let attempt = 0; attempt < backoffsMs.length; attempt++) {
     if (backoffsMs[attempt] > 0) await sleep(backoffsMs[attempt]);
-    const timeoutMs = nextCallTimeout(remainingMs);
-    console.log(`${PRIMARY} attempt ${attempt + 1}/${backoffsMs.length}`);
-    onInfo?.({ model: PRIMARY, attempts: attempt + 1 });
+    const timeoutMs = nextCallTimeout(remainingMs, PRIMARY_CALL_TIMEOUT_MS);
+    attempts = attempt + 1;
+    console.log(`${PRIMARY} attempt ${attempts}/${backoffsMs.length}`);
+    onInfo?.({ model: PRIMARY, attempts });
     try {
       return await generateWithModel(genAI, PRIMARY, parts, systemInstruction, timeoutMs);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`${PRIMARY} failed: ${message}`);
       lastPrimaryError = err;
-      if (isOverloadError(err) || isTimeoutError(err)) {
+      if (isTimeoutError(err)) break; // hung — don't wait on it again, try the fallback
+      if (isOverloadError(err)) {
         if (attempt < backoffsMs.length - 1) continue; // transient — retry primary
         break; // out of retries — try the fallback model
       }
@@ -317,7 +324,7 @@ async function callGeminiWithRetry(
     throw isRateLimitError(lastPrimaryError) ? lastPrimaryError : deadline;
   }
   console.log(`${PRIMARY} unavailable, falling back to ${FALLBACK}`);
-  onInfo?.({ model: FALLBACK, attempts: backoffsMs.length + 1 });
+  onInfo?.({ model: FALLBACK, attempts: attempts + 1 });
   return generateWithModel(genAI, FALLBACK, parts, systemInstruction, timeoutMs);
 }
 
