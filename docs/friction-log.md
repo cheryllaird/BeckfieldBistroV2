@@ -29,6 +29,23 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-07: build-ready branch name clashes with the cloud session's assigned branch
+- **Status:** open
+- **Who:** agent (build-ready / ship-feature, cloud session)
+- **Task:** fixing #275 (photo import time budget)
+- **Friction:** `build-ready` says to branch `claude/<issue>-<slug>`, but the cloud session may push only to its assigned `ccr-…` branch. Had to pick one; used the session branch, so the PR's branch name doesn't follow the skill.
+- **Suggested fix:** in `build-ready` and `ship-feature`, say "use the session's assigned branch when one is given, otherwise `claude/<issue>-<slug>`".
+
+### 2026-11-29: Merged ADRs keep saying "Proposed"
+- **Status:** fixed in this PR (template now defaults to `Accepted` and says `Proposed` is never merged; `write-adr` says the same)
+- **Who:** agent (nightly-docs)
+- **Task:** nightly docs sync; ADRs 0018 (#229) and 0020 (#260) merged with `Status: Proposed`
+- **Friction:** `write-adr` says to write `Accepted` (the merge accepts it), but the template's
+  status line lists `Proposed` first, and authors keep picking it. The nightly pass has to flip
+  it afterwards, and it's unclear whether `Proposed` was ever meant to stay (0018 stayed so for 17 days).
+- **Suggested fix:** make `0000-template.md` default to `Accepted` and say when, if ever,
+  `Proposed` is right.
+
 ### 2026-11-22: No quick way to see what `parseRecipeText` makes of a sample
 - **Status:** open
 - **Who:** agent (ship-feature, #245)
@@ -36,14 +53,23 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Friction:** there is no script to run `parseRecipeText` on a text file. A throwaway vitest file run with `--root /` hung while scanning the whole filesystem until it was stopped. `console.log` output from a probe test inside the repo didn't show in the run output, so the result had to be written to a temp file. It took about 5 minutes for a one-line question.
 - **Suggested fix:** add `npm run parse:text -- <file>` (`scripts/parse-text.mjs`) that prints `parseRecipeText` output as JSON, like the OCR eval does for photos.
 
+### 2026-11-22: No local way to run a workflow's github-script
+- **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/266
+- **Who:** agent (conflict-nudge / pr-sweep session)
+- **Task:** adding `.github/workflows/conflict-nudge.yml`
+- **Friction:** no `actionlint` or `act`, so the inline script could only be checked by hand
+  against a mocked `github` client. Also unclear whether bot comments wake a session subscribed
+  to the PR; only a real conflict will tell.
+- **Suggested fix:** move non-trivial workflow scripts into `scripts/*.cjs` with a vitest test,
+  and add `actionlint` to CI.
 ### 2026-11-22: URL-import failures left no trace beyond 1-hour runtime logs
-- **Status:** open
+- **Status:** fixed in this PR (log-retention note in `docs/recipe-extraction.md` §11; tests added for the URL `url+structured`, `url+gemini` and `urlGemini-bad-json` outcomes)
 - **Who:** agent (ship-feature, #244)
 - **Task:** diagnose "Could not fetch the recipe page" on a supermarket recipe link (#244)
 - **Friction:** URL fetch failures in `api/extract-recipe.ts` returned before `finish()`, so they never reached `analytics/extractionStats`. The only evidence was Vercel runtime logs, which keep 1 hour on the Hobby plan: `get_runtime_logs` with `since: 6h`/`24h` fails with "does not retain runtime logs for the requested time range", and the evidence would have been gone a little later. The URL path also had no handler tests at all (only the photo path), and reproducing the fetch needed a new cloud environment allowing the site's host. The missing analytics and tests are fixed in this PR.
 - **Suggested fix:** note the 1-hour log retention (use `since` ≤ 50m) in `docs/recipe-extraction.md` §11 "Testing & debugging", and have friction triage confirm every terminal branch now has a test.
 ### 2026-11-22: No way to see a page without a signed-in Firebase session
-- **Status:** open
+- **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/253
 - **Who:** agent (ship-feature, issue #240)
 - **Task:** checking the Library redesign at phone width (#240)
 - **Friction:** every page sits behind Firebase sign-in, so the app can't be run here to look at a UI change. I built a throwaway Vite entry that seeds the store and renders `AppLayout` + the page. Its first try rendered without Tailwind because Vite's root was the harness folder; serving it from the repo root fixed that. About 15 minutes, and the next UI task will redo it.
@@ -57,14 +83,14 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** corrected the guide and pointed it to the new `useHideOnScroll` hook.
 
 ### 2026-11-19: A `status:ready` issue that depends on an unmerged PR is re-checked every night
-- **Status:** open
+- **Status:** fixed in this PR (`build-ready` now skips issues whose dependency isn't on `main` and comments only once)
 - **Who:** agent (build-ready nightly routine)
 - **Task:** nightly build; #212 skipped again (also on 2026-11-05) because it builds on #211's `shelfOf`, which is still only in open PR #220
 - **Friction:** `build-ready` has no rule for ready issues whose dependency hasn't merged, so each run re-reads the issue, re-checks `main` and decides again whether to skip or comment. It also takes one of the 3 nightly slots in the agent's attention while nothing can be built.
 - **Suggested fix:** add a line to `.claude/skills/build-ready/SKILL.md`: "If the issue names a dependency that isn't on `main`, skip it silently (comment once, not every night)"; or keep such issues at `status:todo` until the dependency merges.
 
 ### 2026-11-14: OCR eval re-runs Tesseract on every change, so tuning reflow/parser is slow
-- **Status:** open
+- **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/254
 - **Who:** agent (cloud session, OCR Phase 2 parser + multi-column reflow)
 - **Task:** improving `parseRecipeText` and `reflowColumns` against `npm run eval:ocr` (#223/#228)
 - **Friction:** each `eval:ocr` run OCRs every photo again (~1.5 min for 15 photos), although
@@ -76,7 +102,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   preprocessing variant are unchanged.
 
 ### 2026-11-12: vitest `globals: true` doesn't reach the project configs
-- **Status:** open
+- **Status:** fixed in this PR (dropped `globals: true` and the `vitest/globals` type; tests import from `vitest` explicitly)
 - **Who:** agent (interactive, ship-feature)
 - **Task:** OCR-only eval, https://github.com/cheryllaird/BeckfieldBistroV2/issues/223
 - **Friction:** `vitest.config.ts` sets `globals: true` at the root, but the `unit`/`dom` projects
@@ -186,7 +212,14 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Seen again:** 2026-11-11, same items still reported by knip; also dropped the unused `SLOW_AFTER_MS` export (`src/pages/NewRecipe/ExtractionProgress.tsx`).
 - **Seen again:** 2026-11-16, same items still reported. Added the root `test-*.ts` smoke scripts as knip entries, so they no longer show as unused files; the devDependency and `initFirebaseAdmin` remain for a human.
 - **Seen again:** 2026-11-21, same two items still reported by knip; nothing else left in its report. Removed the unused Vite template images in `src/assets/` instead (knip doesn't scan images).
+- **Seen again:** 2026-12-05, same two items, plus `CacheEntry` (already removed in open PR #265, unmerged since 2026-11-30). Six `agent:nightly` cleanup PRs are open at once, so each night's knip report repeats and the agent has to pick around open work. Extracted the store's recency helpers into `src/store/recency.ts` instead.
 - **Seen again:** 2026-11-22, same two items still reported, nothing else in knip's report. Split `ShopItem`/`MealSourcesModal` out of `src/pages/ShoppingList/index.tsx` instead.
+- **Seen again:** 2026-11-23, same two items still reported. Dropped the unused `FetchFailureKind` type export (`api/_utils/fetchErrors.ts`) instead.
+- **Seen again:** 2026-11-26, same two items still reported, nothing else in knip's report. Split `MealChip` and its servings/delete modals out of `src/pages/Plan/DayRow.tsx` instead, with characterisation tests first.
+- **Seen again:** 2026-11-27, same two items still reported, nothing else in knip's report. Split the ingredients and method tabs out of `src/pages/RecipeDetail/index.tsx` instead (with new characterisation tests).
+- **Seen again:** 2026-11-29, same two items still reported, nothing else in knip's report. Split the header and list tabs out of `src/pages/ShoppingList/index.tsx` into `ShoppingListHeader.tsx` instead (with new characterisation tests).
+- **Seen again:** 2026-11-30, same two items still reported; also dropped the unused `CacheEntry` type export (`scripts/ocr-eval/cache.ts`).
+- **Seen again:** 2026-12-06, same two items still reported, nothing else in knip's report (`CacheEntry` is already handled by open PR #265). Five earlier nightly cleanup PRs (#265, #268–#272) are still open and unmerged, so the usual split candidates (store, ShoppingList, RecipeDetail, RecipeForm, recipeParsers) were all taken; moved the servings/delete modals out of `src/pages/Plan/MealChip.tsx` into `MealChipModals.tsx` instead.
 
 ### 2026-11-09: Write-path wake was silently throttled away, and lib/firestore.ts had no tests
 - **Who:** agent (interactive)

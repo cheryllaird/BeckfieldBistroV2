@@ -9,7 +9,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import sharp from 'sharp';
 import { createWorker, OEM, PSM, type Worker } from 'tesseract.js';
-import { collectLines, reflowColumns, type TesseractData } from './columnReflow.js';
+import { collectLines, reflowColumns, type Line, type TesseractData } from './columnReflow.js';
 import { findFractionCandidates, quarterBox, resolveFraction, typicalDigitWidth, type CandidateWord } from './fractions.js';
 
 export interface OcrResult {
@@ -25,6 +25,13 @@ export interface OcrResult {
   fractionsRecovered?: number;
   /** True when this call had to start the OCR worker (cold instance). */
   coldWorker?: boolean;
+  /**
+   * Word boxes grouped into lines (after fraction fixes), and Tesseract's text
+   * with the same fixes. `text` is `reflowColumns(lines) ?? flatText`, so the
+   * OCR eval can cache these and re-run the reflow without Tesseract.
+   */
+  lines?: Line[];
+  flatText?: string;
 }
 
 export interface OcrEngine {
@@ -88,8 +95,11 @@ class TesseractEngine implements OcrEngine {
         }
         const lines = collectLines(data as unknown as TesseractData);
         const reflowed = reflowColumns(lines);
+        const flatText = applyLineFixes(rawText, fixed);
         return {
-          text: reflowed ?? applyLineFixes(rawText, fixed),
+          text: reflowed ?? flatText,
+          lines,
+          flatText,
           rawText,
           fractionsRecovered: fixed.length,
           confidence: data.confidence ?? 0,

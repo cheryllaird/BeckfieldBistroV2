@@ -161,8 +161,10 @@ error: AI **rate-limit / daily-quota exhausted**, AI **temporarily overloaded**,
 **copyright-recitation block** (content matches a copyrighted source too closely to
 copy), **unreadable photo**, **site blocks automatic imports** (the page timed out
 or refused us; the user is pointed to Paste text or Photo), and **unfetchable/invalid URL**. Transient overloads
-are retried automatically with backoff; a quota block on the primary model falls
-through to a secondary model on its own quota bucket. Manual entry is always
+are retried once, then a secondary model on its own quota bucket is tried; a quota
+block on the primary model goes straight to it. Each AI call has a time limit and the
+whole extraction answers within about 50 seconds: when the AI is too slow, the user
+is told it is busy and to try again, rather than the request being cut off. Manual entry is always
 offered as the ultimate fallback.
 
 ### 3.5 Extraction is reviewable

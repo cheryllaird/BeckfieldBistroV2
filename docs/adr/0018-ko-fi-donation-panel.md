@@ -1,6 +1,6 @@
 # 0018. Embed Ko-fi's donation panel, loaded only on request
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-12
 - **Deciders:** the PR reviewer
 - **PR:** https://github.com/cheryllaird/BeckfieldBistroV2/pull/229

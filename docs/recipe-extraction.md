@@ -197,7 +197,8 @@ For a recipe the user copied from a page in their own browser, usually a site th
 blocks automatic imports (§5.3).
 1. **`text+gemini`** — `callGeminiWithRetry([pastedTextUserPrompt(text, host)],
    TEXT_SYSTEM_PROMPT)`. The text sits between markers and the prompt names it as
-   data, not instructions. Parseable → return.
+   data, not instructions. Parseable → return. Uses the same time budget as
+   the other paths (§5.4).
 2. **`text+local`** — on RECITATION, any Gemini error or unparseable output:
    `parseRecipeText(stripWebClutter(text))`. No model, so this is also the only path
    after RECITATION (ADR 0010). `stripWebClutter` (`api/_utils/pastedText.ts`) drops
@@ -205,8 +206,8 @@ blocks automatic imports (§5.3).
    they don't become the title or the last step. It works here because pasted text
    keeps its line breaks.
 3. **`failed`** — the parser found no ingredients or steps: 422 "Couldn't find a
-   recipe in that text…", or `sendGeminiError` when Gemini was rate-limited or
-   overloaded. Neither suggests Photo or pasting.
+   recipe in that text…", or `sendGeminiError` when Gemini was rate-limited,
+   overloaded or out of time. Neither suggests Photo or pasting.
 
 `source` is the `sourceUrl` hostname (without `www.`), else `"Pasted text"`; Gemini's
 own guess is ignored. **`sourceUrl` is never fetched** (no page, no cover image), so
@@ -215,14 +216,24 @@ output. The text isn't echoed back (there is no `ocrText` equivalent).
 
 ### 5.4 Shared Gemini retry — `callGeminiWithRetry(genAI, parts, systemInstruction?)`
 - `PRIMARY = gemini-3.1-flash-lite`, `FALLBACK = gemini-3.5-flash`.
-- Retries the primary on **503 overload** with backoff `[0, 1000, 2500] ms`; a **429
+- Retries the primary **once** (after 1 s) on a **503 overload**, then uses the
+  fallback. A primary call that **times out** goes straight to the fallback; a **429
   rate‑limit** skips straight to the fallback model (separate quota bucket).
+- **Time budget (#275).** Primary calls are capped at `PRIMARY_CALL_TIMEOUT_MS` (12 s),
+  because an overloaded primary tends to hang rather than answer. The fallback may use
+  whatever is left of the request's `REQUEST_BUDGET_MS` (50 s, counted from the start of
+  the handler, under Vercel's 60 s `maxDuration`). With less than `MIN_REMAINING_MS`
+  (15 s) left, no further Gemini call starts (`DeadlineError`) and the photo path skips
+  OCR, so the user gets the 503 "high demand, try again" message instead of a
+  cut-off. If OCR already ran, a deadline on the OCR + Gemini step still falls to the
+  local parser, which is instant.
 - **RECITATION and any other error are thrown to the caller.** RECITATION is never
   retried with Gemini in any form: photos → OCR + local parser; URLs → partial
   JSON‑LD or a clear 422. There is intentionally **no temperature‑1.3 recovery**.
 
 ### 5.5 Error classification & mapping
-- `isRateLimitError` → 429, `isOverloadError` → 503, `isRecitationError` → 422,
+- `isRateLimitError` → 429, `isOverloadError` / `isTimeoutError` / `DeadlineError` → 503
+  "high demand", `isRecitationError` → 422,
   else → 502. Centralized in `sendGeminiError(res, err)`.
 
 ---
@@ -400,10 +411,11 @@ why each Gemini step that was tried didn't produce the recipe, keyed
 
 | Step | Reasons |
 |------|---------|
-| `vision` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json`, `forced` (`forceOcr`) |
-| `ocrGemini` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json` |
-| `urlGemini` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json` |
-| `textGemini` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json` |
+| `vision` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json`, `forced` (`forceOcr`) |
+| `ocr` | `deadline` (too little time left to start OCR; method is `failed`, status 503) |
+| `ocrGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
+| `urlGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
+| `textGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
 | `urlFetch` | `timeout`, `refused`, `http401`/`403`/`429`/`451`/`503`/`404`/`410`, `http4xx`/`http5xx`/`httpother` (any other status), `bad-url`, `not-html`, `error` (the fetch itself failed; method is `failed`) |
 
 One request can add several (e.g. `vision-overload` then `ocrGemini-bad-json` →
@@ -462,7 +474,12 @@ trace through Tesseract's dynamic `require`. **Removing that glob breaks OCR at 
 - **`forceOcr: true`** in the request body skips vision — use it to exercise/verify the
   OCR path directly.
 - **Server logs** carry `extractionMethod=…`, `ocr confidence=… chars=…
-  columnsReflowed=…`, and gate‑fail reasons.
+  columnsReflowed=…`, and gate‑fail reasons. Vercel keeps runtime logs for **1 hour** on
+  this plan: query them with `since` of 50 minutes or less (`6h`/`24h` fail with "does not
+  retain runtime logs for the requested time range"), and read them soon after a report.
+  Older failures are only visible as counts and `fallbackReasons` in `analytics/extractionStats`
+  (§9). Every URL-path outcome (fetch failures, `url+structured`, `url+gemini`, Gemini
+  failures) has a handler test in `api/extract-recipe.test.ts`.
 - **Response fields** `extractionMethod` and `ocrText` tell you which path ran and what
   the OCR actually read.
 - Tesseract bundling can only be fully verified on a **Vercel preview deploy** — a local
@@ -488,6 +505,26 @@ It writes `eval-out/report.md`, `report.json` and a self-contained `report.html`
 (per-photo detail: thumbnail, gate, truth vs parsed ingredients and steps, raw and
 reflowed OCR text). Options: `--out <dir>`, `--limit <n>`, and preprocessing variants
 `--target <px>`, `--threshold <0-255>`, `--no-normalize`, `--no-sharpen`.
+
+**Caching Tesseract (`--cache <file>`).** Tesseract is the slow part (about 1.5 minutes
+for 15 photos). The column reflow and `parseRecipeText` only need its output, so tuning
+them doesn't need a fresh OCR run:
+
+```bash
+npm run eval:ocr -- --corpus corpus --cache eval-out/ocr-cache.json
+```
+
+The first run stores each photo's OCR lines (word boxes, after fraction recovery), raw
+and flat text and confidence. Later runs reuse an entry when the photo's bytes and the
+preprocessing options are unchanged, re-run `reflowColumns` and the parser on it, and
+give the same scores as an uncached run (photos read from the cache are marked
+`(cached)`). Changing a photo or a preprocessing option re-runs Tesseract for that photo;
+failed OCR reads are never cached. Changes to `api/_utils/ocr.ts` itself (Tesseract
+settings, fraction recovery) are **not** detected: bump `CACHE_VERSION` in
+`scripts/ocr-eval/cache.ts` or delete the file. Passing a default explicitly (e.g.
+`--threshold` at its default) counts as a different variant and re-runs OCR once. The
+cache holds OCR text from your photos: keep it in `eval-out/` (gitignored, as is any
+`ocr-cache*.json`) and never commit it. The runner refuses any other path inside the repo.
 
 **Exporting the owner's photos (human only).** Agents never run this: it reads
 Firestore with the service account.

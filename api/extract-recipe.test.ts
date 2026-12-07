@@ -4,6 +4,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 const getUser = vi.fn();
 const setDoc = vi.fn();
 const generateContent = vi.fn();
+const getGenerativeModel = vi.fn();
 const recognize = vi.fn();
 
 vi.mock('./_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
@@ -21,7 +22,8 @@ vi.mock('firebase-admin/firestore', () => ({
 }));
 vi.mock('@google/generative-ai', () => ({
   GoogleGenerativeAI: class {
-    getGenerativeModel() {
+    getGenerativeModel(params: unknown, opts: unknown) {
+      getGenerativeModel(params, opts);
       return { generateContent };
     }
   },
@@ -38,7 +40,7 @@ vi.mock('./_utils/safeFetch.js', async (importOriginal) => ({
   safeFetchText: (...args: unknown[]) => safeFetchText(...args),
 }));
 
-import handler from './extract-recipe';
+import handler, { PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS } from './extract-recipe';
 import { UnsafeUrlError } from './_utils/safeFetch';
 import { BAD_URL_MESSAGE, BLOCKED_SITE_MESSAGE } from './_utils/fetchErrors';
 
@@ -71,6 +73,7 @@ describe('extract-recipe photo path', () => {
     getUser.mockReset().mockResolvedValue({ uid: 'secret-uid-1', email: '', name: 'x' });
     setDoc.mockReset().mockResolvedValue(undefined);
     generateContent.mockReset();
+    getGenerativeModel.mockReset();
     recognize.mockReset();
     log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -118,6 +121,111 @@ describe('extract-recipe photo path', () => {
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json.mock.calls[0][0].title).toBe('Soup');
     expect(timingLines(log)).toHaveLength(1);
+  });
+});
+
+// Errors as @google/generative-ai throws them.
+const overloaded = () =>
+  new Error('[GoogleGenerativeAI Error]: Error fetching from https://x: [503 Service Unavailable] This model is currently experiencing high demand.');
+const timedOut = () =>
+  Object.assign(new Error('Request aborted when fetching https://x: This operation was aborted'), { name: 'GoogleGenerativeAIAbortError' });
+const BUSY = 'Gemini is experiencing high demand right now. Please try again in a moment.';
+const modelsCalled = () => getGenerativeModel.mock.calls.map((c) => (c[0] as { model: string }).model);
+const timeoutsUsed = () => getGenerativeModel.mock.calls.map((c) => (c[1] as { timeout: number }).timeout);
+
+describe('extract-recipe time budget (#275)', () => {
+  let clock: number;
+  let log: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    getUser.mockReset().mockResolvedValue({ uid: 'u1', email: '', name: 'x' });
+    setDoc.mockReset().mockResolvedValue(undefined);
+    generateContent.mockReset();
+    getGenerativeModel.mockReset();
+    recognize.mockReset();
+    clock = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('a hung primary goes straight to the fallback, which gets the rest of the budget', async () => {
+    generateContent
+      .mockImplementationOnce(async () => { clock += PRIMARY_CALL_TIMEOUT_MS; throw timedOut(); })
+      .mockImplementationOnce(async () => { clock += 26_000; return geminiText(RECIPE_JSON); });
+    const res = await call();
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(modelsCalled()).toEqual(['gemini-3.1-flash-lite', 'gemini-3.5-flash']);
+    expect(timeoutsUsed()).toEqual([PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS - PRIMARY_CALL_TIMEOUT_MS]);
+    expect(timingLines(log)[0]).toContain('visionModel=gemini-3.5-flash visionAttempts=2');
+  });
+
+  it('retries an overloaded primary once, then uses the fallback', async () => {
+    generateContent
+      .mockRejectedValueOnce(overloaded())
+      .mockRejectedValueOnce(overloaded())
+      .mockResolvedValueOnce(geminiText(RECIPE_JSON));
+    const res = await call();
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(generateContent).toHaveBeenCalledTimes(3);
+    expect(modelsCalled()).toEqual(['gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash']);
+  });
+
+  it('never lets a call run past the budget', async () => {
+    generateContent
+      .mockImplementationOnce(async () => { clock += 10_000; throw overloaded(); })
+      .mockImplementationOnce(async () => { clock += 20_000; throw overloaded(); })
+      .mockResolvedValueOnce(geminiText(RECIPE_JSON));
+    await call();
+
+    // 30 s used of the 50 s budget: the fallback may only take the 20 s left.
+    expect(timeoutsUsed()).toEqual([PRIMARY_CALL_TIMEOUT_MS, PRIMARY_CALL_TIMEOUT_MS, 20_000]);
+  });
+
+  it('stops with "busy, try again" when the deadline is reached, without starting OCR', async () => {
+    generateContent.mockImplementation(async () => { clock += 20_000; throw overloaded(); });
+    const res = await call();
+
+    expect(generateContent).toHaveBeenCalledTimes(2); // 40 s used: no time for the fallback
+    expect(recognize).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.json).toHaveBeenCalledWith({ error: BUSY });
+    const [, lifetime] = setDoc.mock.calls[0];
+    expect(lifetime.fallbackReasons).toEqual({ 'vision-deadline': { inc: 1 }, 'ocr-deadline': { inc: 1 } });
+    expect(timingLines(log)[0]).toContain('method=failed');
+  });
+
+  it('a quota error with no time left for the fallback keeps the quota message', async () => {
+    generateContent.mockImplementationOnce(async () => { clock += 40_000; throw Object.assign(new Error('429 Too Many Requests'), { status: 429 }); });
+    recognize.mockRejectedValue(new Error('tesseract crashed'));
+    const res = await call();
+
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    expect(res.status).toHaveBeenCalledWith(503); // deadline before OCR
+    const [, lifetime] = setDoc.mock.calls[0];
+    expect(lifetime.fallbackReasons).toEqual({ 'vision-rate-limit': { inc: 1 }, 'ocr-deadline': { inc: 1 } });
+  });
+
+  it('an abort while reading the response body counts as a timeout', async () => {
+    generateContent
+      .mockRejectedValueOnce(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }))
+      .mockResolvedValueOnce(geminiText(RECIPE_JSON));
+    const res = await call();
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(modelsCalled()).toEqual(['gemini-3.1-flash-lite', 'gemini-3.5-flash']); // fallback, not a 502
+  });
+
+  it('a timed-out fallback with OCR unreadable says Gemini is busy', async () => {
+    generateContent.mockImplementation(async () => { clock += 5_000; throw timedOut(); });
+    recognize.mockRejectedValue(new Error('tesseract crashed'));
+    const res = await call();
+
+    expect(generateContent).toHaveBeenCalledTimes(2); // primary once, then fallback
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.json).toHaveBeenCalledWith({ error: BUSY });
   });
 });
 
@@ -211,6 +319,53 @@ describe('extract-recipe URL path', () => {
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({ error: 'URL does not point to an HTML page' });
     expect(lifetimeStats().fallbackReasons).toEqual({ 'urlFetch-not-html': { inc: 1 } });
+  });
+
+  const ldPage = (recipe: Record<string, unknown>) =>
+    page(
+      `<html><head><script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', ...recipe })}</script></head>` +
+        '<body><p>Soup. 1 onion. Boil.</p></body></html>',
+    );
+  const LD_RECIPE = { name: 'Soup', recipeIngredient: ['1 onion'], recipeInstructions: ['Boil the onion'] };
+
+  it('JSON-LD with a method returns url+structured without calling Gemini', async () => {
+    safeFetchText.mockResolvedValue(ldPage(LD_RECIPE));
+    const res = await callUrl();
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ extractionMethod: 'url+structured' });
+    expect(lifetimeStats().counts).toEqual({ 'url+structured': { inc: 1 } });
+    expect(generateContent).not.toHaveBeenCalled();
+  });
+
+  it('no JSON-LD: Gemini structures the page text (url+gemini)', async () => {
+    safeFetchText.mockResolvedValue(page('<html><body><p>Soup. 1 onion. Boil.</p></body></html>'));
+    generateContent.mockResolvedValue(geminiText(RECIPE_JSON));
+    const res = await callUrl();
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ extractionMethod: 'url+gemini' });
+    expect(lifetimeStats().counts).toEqual({ 'url+gemini': { inc: 1 } });
+  });
+
+  it('JSON-LD without a method and unparseable Gemini output keeps the partial recipe', async () => {
+    safeFetchText.mockResolvedValue(ldPage({ ...LD_RECIPE, recipeInstructions: [] }));
+    generateContent.mockResolvedValue(geminiText('not json'));
+    const res = await callUrl();
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ extractionMethod: 'url+structured' });
+    expect(lifetimeStats().fallbackReasons).toEqual({ 'urlGemini-bad-json': { inc: 1 } });
+  });
+
+  it('no JSON-LD and unparseable Gemini output is a counted failure', async () => {
+    safeFetchText.mockResolvedValue(page('<html><body><p>Soup. 1 onion. Boil.</p></body></html>'));
+    generateContent.mockResolvedValue(geminiText('not json'));
+    const res = await callUrl();
+
+    expect(res.status).toHaveBeenCalledWith(422);
+    expect(lifetimeStats().counts).toEqual({ failed: { inc: 1 } });
+    expect(lifetimeStats().fallbackReasons).toEqual({ 'urlGemini-bad-json': { inc: 1 } });
   });
 
   it('a RECITATION block never suggests another route to the same content (ADR 0010)', async () => {
@@ -332,6 +487,25 @@ describe('extract-recipe pasted-text path', () => {
     const { error } = body() as { error: string };
     expect(error).not.toMatch(/photo|screenshot|paste text/i);
     expect(lifetimeStats().counts).toEqual({ failed: { inc: 1 } });
+  });
+
+  it('caps the Gemini calls by the request time budget (#275)', async () => {
+    getGenerativeModel.mockClear();
+    generateContent.mockRejectedValueOnce(timedOut()).mockResolvedValueOnce(geminiText(RECIPE_JSON));
+    res0 = await callBody({ text: PASTED });
+
+    expect(res0.status).toHaveBeenCalledWith(200);
+    expect(modelsCalled()).toEqual(['gemini-3.1-flash-lite', 'gemini-3.5-flash']);
+    expect(timeoutsUsed()[0]).toBe(PRIMARY_CALL_TIMEOUT_MS);
+    expect(timeoutsUsed()[1]).toBeLessThanOrEqual(REQUEST_BUDGET_MS);
+  });
+
+  it('text with no recipe after Gemini timed out says "busy, try again"', async () => {
+    generateContent.mockRejectedValue(timedOut());
+    res0 = await callBody({ text: 'Skip to content\nCookie settings' });
+
+    expect(res0.status).toHaveBeenCalledWith(503);
+    expect(body()).toEqual({ error: BUSY });
   });
 
   it('never logs the pasted text or the model output', async () => {

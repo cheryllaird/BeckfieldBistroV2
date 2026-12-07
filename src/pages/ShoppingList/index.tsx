@@ -1,19 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { useSwipeNavigate } from '../../hooks/useSwipeNavigate';
-import { useNavigate } from 'react-router-dom';
-import {
-  ShoppingCart,
-  Plus,
-  Undo2,
-  ArrowUpDown,
-  Zap,
-  ShoppingBag,
-  Pencil,
-  ChevronRight,
-  Package,
-} from 'lucide-react';
+import { ArrowUpDown } from 'lucide-react';
 import { useStore } from '../../store';
-import { Button } from '../../components/ui/Button';
 import { generateId } from '../../lib/utils';
 import { categorize, itemCategoryKey } from '../../lib/ingredients';
 import type { ShoppingCategory, ShoppingItem, ShoppingListType } from '../../types';
@@ -23,18 +11,14 @@ import { ItemSheet } from './ItemSheet';
 import { UndoToast } from './UndoToast';
 import { CATEGORY_ORDER } from './categoryOrder';
 import { ShopItem } from './ShopItem';
-
-type Mode = 'shop' | 'edit';
-
-const LIST_TABS: { id: ShoppingListType; label: string }[] = [
-  { id: 'immediate', label: 'Immediate' },
-  { id: 'stock-up', label: 'Stock up' },
-];
+import { EmptyListState } from './EmptyListState';
+import { ManualAddInput } from './ManualAddInput';
+import { ShoppingListHeader, ListTabs, type Mode } from './ShoppingListHeader';
+import { LIST_TABS } from './listTabs';
 
 const listTypeOf = (item: ShoppingItem): ShoppingListType => item.listType ?? 'immediate';
 
 export function ShoppingListPage() {
-  const navigate = useNavigate();
   const {
     shoppingItems,
     toggleShoppingItem,
@@ -239,68 +223,14 @@ export function ShoppingListPage() {
     // flex-1 so the page fills the layout's <main>; the swipe body below then
     // stretches to the bottom of the screen even when the list is short.
     <div className="flex-1 flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold text-slate-800 shrink-0">Shopping list</h2>
-          <div className="flex items-center gap-1.5">
-          {history.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={handleUndo} aria-label="Undo">
-              <Undo2 size={14} />
-            </Button>
-          )}
-          {/* Tab switcher */}
-          <div className="flex gap-1 bg-slate-100 rounded-xl p-0.5">
-            <button
-              onClick={() => setMode('shop')}
-              className={[
-                'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all',
-                mode === 'shop'
-                  ? 'bg-white text-slate-800 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700',
-              ].join(' ')}
-            >
-              <ShoppingBag size={12} /> Shop
-            </button>
-            <button
-              onClick={() => setMode('edit')}
-              className={[
-                'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all',
-                mode === 'edit'
-                  ? 'bg-white text-slate-800 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700',
-              ].join(' ')}
-            >
-              <Pencil size={12} /> Edit
-            </button>
-          </div>
-        </div>
-        </div>
-        <button
-          onClick={() => navigate('/pantry')}
-          className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-amber-600 transition-colors self-start"
-        >
-          View store cupboard <ChevronRight size={12} />
-        </button>
-      </div>
+      <ShoppingListHeader
+        mode={mode}
+        onModeChange={setMode}
+        canUndo={history.length > 0}
+        onUndo={handleUndo}
+      />
 
-      {/* List tabs: Immediate / Stock up */}
-      <div className="flex gap-1 bg-slate-100 rounded-xl p-1">
-        {LIST_TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            onClick={() => setActiveList(id)}
-            className={[
-              'flex-1 flex items-center justify-center px-3 py-2 text-sm font-medium rounded-lg transition-all',
-              activeList === id
-                ? 'bg-white text-slate-800 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700',
-            ].join(' ')}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <ListTabs activeList={activeList} onChange={setActiveList} />
 
       {/* Swipeable list body — swipe left/right to switch between lists.
           flex-1 (with the default min-height:auto, so long lists still push the
@@ -310,40 +240,8 @@ export function ShoppingListPage() {
       <div ref={listBodyRef} className="flex-1 flex flex-col gap-4">
       {listItems.length === 0 ? (
         <div className="flex flex-col gap-5">
-          <div className="flex flex-col items-center gap-4 py-10 text-center animate-fade">
-            {activeList === 'immediate' ? (
-              <ShoppingCart size={48} className="text-slate-200" />
-            ) : (
-              <Package size={48} className="text-slate-200" />
-            )}
-            <div>
-              <p className="text-base font-semibold text-slate-700">
-                Your {activeList === 'immediate' ? 'Immediate' : 'Stock up'} list is empty
-              </p>
-              <p className="text-sm text-slate-400 mt-1">
-                {activeList === 'immediate'
-                  ? 'Generate from your meal plan or add items manually'
-                  : 'Add items you want to keep topped up'}
-              </p>
-            </div>
-            {activeList === 'immediate' && (
-              <Button onClick={() => setGenerateOpen(true)}>
-                <Zap size={14} /> Generate from plan
-              </Button>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <input
-              value={manualItem}
-              onChange={(e) => setManualItem(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddManual()}
-              placeholder="Add item manually…"
-              className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition-colors"
-            />
-            <Button size="sm" onClick={handleAddManual} disabled={!manualItem.trim()} aria-label="Add">
-              <Plus size={14} />
-            </Button>
-          </div>
+          <EmptyListState list={activeList} onGenerate={() => setGenerateOpen(true)} />
+          <ManualAddInput value={manualItem} onChange={setManualItem} onAdd={handleAddManual} />
         </div>
       ) : (
       <>
@@ -364,20 +262,7 @@ export function ShoppingListPage() {
 
       {/* Manual add (edit mode only) */}
       {mode === 'edit' && (
-        <>
-          <div className="flex gap-2">
-            <input
-              value={manualItem}
-              onChange={(e) => setManualItem(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddManual()}
-              placeholder="Add item manually…"
-              className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition-colors"
-            />
-            <Button size="sm" onClick={handleAddManual} disabled={!manualItem.trim()} aria-label="Add">
-              <Plus size={14} />
-            </Button>
-          </div>
-        </>
+        <ManualAddInput value={manualItem} onChange={setManualItem} onAdd={handleAddManual} />
       )}
 
       {/* Unchecked items */}

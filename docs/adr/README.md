@@ -45,6 +45,7 @@ Not needed for: bug fixes, UI tweaks, refactors that keep behaviour and structur
 | [0015](0015-scope-in-conversation-build-when-ready.md) | Scope issues in conversation, build them once the owner marks them ready | Accepted |
 | [0016](0016-pantry-in-stock-flag.md) | Track whether a store cupboard item is in stock | Accepted |
 | [0017](0017-hidden-import-and-plan-metadata.md) | Record hidden import and meal-planning metadata for the usage report | Accepted |
-| [0018](0018-ko-fi-donation-panel.md) | Embed Ko-fi's donation panel, loaded only on request | Proposed |
+| [0018](0018-ko-fi-donation-panel.md) | Embed Ko-fi's donation panel, loaded only on request | Accepted |
 | [0019](0019-outbox-for-writes-refused-by-a-crashed-sdk.md) | Keep a device-local outbox for writes a crashed Firestore SDK refused | Accepted |
-| [0020](0020-pasted-text-extraction.md) | Pasted-text extraction input | Accepted |
+| [0020](0020-keep-agent-prs-mergeable.md) | Nudge watching agents when main moves, with a nightly sweep as backstop | Accepted |
+| [0021](0021-pasted-text-extraction.md) | Pasted-text extraction input | Accepted |

@@ -1,4 +1,4 @@
-# 0020. Pasted-text extraction input
+# 0021. Pasted-text extraction input
 
 - **Status:** Accepted
 - **Date:** 2026-11-22

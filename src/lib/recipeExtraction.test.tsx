@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const getIdToken = vi.fn();
 vi.mock('./firebase', () => ({ auth: { currentUser: { getIdToken: (f?: boolean) => getIdToken(f) } } }));
 
-import { extractRecipeFromImage, extractRecipeFromText, extractRecipeFromUrl, CONNECTION_LOST_MESSAGE, RecipeExtractionError } from './recipeExtraction';
+import {
+  extractRecipeFromImage,
+  extractRecipeFromText,
+  extractRecipeFromUrl,
+  CONNECTION_LOST_MESSAGE,
+  GEMINI_BUSY_MESSAGE,
+  RecipeExtractionError,
+} from './recipeExtraction';
 
 beforeEach(() => {
   getIdToken.mockReset().mockResolvedValue('tok');
@@ -57,6 +64,21 @@ describe('connection drops during extraction', () => {
     const err = await extractRecipeFromUrl('https://example.com/r', true).catch((e) => e);
     expect(err).toBeInstanceOf(RecipeExtractionError);
     expect(err.message).toBe('Nope');
+  });
+});
+
+describe('server time limits (#275)', () => {
+  it('photo: a platform 504 with a non-JSON body says Gemini is busy', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('An error occurred with your deployment\n\nFUNCTION_INVOCATION_TIMEOUT', { status: 504 })));
+    await expect(extractRecipeFromImage('data:image/jpeg;base64,AAAA', true)).rejects.toMatchObject({
+      name: 'RecipeExtractionError',
+      message: GEMINI_BUSY_MESSAGE,
+    });
+  });
+
+  it('other non-JSON errors keep the generic message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Internal error', { status: 500 })));
+    await expect(extractRecipeFromUrl('https://example.com/r', true)).rejects.toThrow("Couldn't read a recipe. Try again, or add it manually.");
   });
 });
 
