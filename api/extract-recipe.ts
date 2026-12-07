@@ -193,6 +193,37 @@ function isOverloadError(err: unknown): boolean {
   );
 }
 
+// A Gemini call that ran past its per-call time limit. The SDK aborts it and
+// throws GoogleGenerativeAIAbortError ("Request aborted when fetching …"). An
+// overloaded model often hangs rather than answering 503, so this is treated
+// like an overload: move on to the fallback model, and tell the user Gemini is
+// busy if nothing else works.
+// The same timer also covers reading the response body; an abort there comes
+// through unwrapped as a plain AbortError.
+function isTimeoutError(err: unknown): boolean {
+  if (err instanceof Error && (err.name === 'GoogleGenerativeAIAbortError' || err.name === 'AbortError')) return true;
+  const message = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return message.includes('request aborted');
+}
+
+// The request's time budget ran out before another Gemini call could start.
+// Vercel kills the function at 60 s (vercel.json); stopping at ~50 s leaves room
+// to write analytics and send a clear "busy, try again" instead of a cut-off.
+export class DeadlineError extends Error {
+  constructor() {
+    super('extract-recipe: request deadline reached');
+    this.name = 'DeadlineError';
+  }
+}
+
+// Time budget for one extraction request, all Gemini calls included.
+export const REQUEST_BUDGET_MS = 50_000;
+// Longest any single Gemini call may run (also capped by what's left of the budget).
+export const GEMINI_CALL_TIMEOUT_MS = 20_000;
+// Don't start a Gemini call or OCR with less than this left: neither reliably
+// finishes in less, so starting would only push the request into Vercel's limit.
+export const MIN_REMAINING_MS = 15_000;
+
 // RECITATION — Gemini blocks a candidate when its OUTPUT reproduces copyrighted
 // material (published cookbooks, recipe sites) too closely. It is the generated
 // text that is flagged, not the prompt, and it is not tied to quota. The block
@@ -207,11 +238,13 @@ function isRecitationError(err: unknown): boolean {
 
 // Why a Gemini step didn't produce a recipe — recorded with the extraction
 // metric so fallback causes (above all RECITATION) can be counted.
-type GeminiFailure = 'recitation' | 'rate-limit' | 'overload' | 'error' | 'bad-json';
+type GeminiFailure = 'recitation' | 'rate-limit' | 'overload' | 'timeout' | 'deadline' | 'error' | 'bad-json';
 
 function classifyGeminiError(err: unknown): GeminiFailure {
+  if (err instanceof DeadlineError) return 'deadline';
   if (isRecitationError(err)) return 'recitation';
   if (isRateLimitError(err)) return 'rate-limit';
+  if (isTimeoutError(err)) return 'timeout';
   if (isOverloadError(err)) return 'overload';
   return 'error';
 }
@@ -223,35 +256,50 @@ function generateWithModel(
   modelName: string,
   parts: (string | Part)[],
   systemInstruction: string,
+  timeoutMs: number,
 ): Promise<string> {
-  const model = genAI.getGenerativeModel({ model: modelName, systemInstruction });
+  const model = genAI.getGenerativeModel({ model: modelName, systemInstruction }, { timeout: timeoutMs });
   return model.generateContent(parts).then((r) => r.response.text());
+}
+
+// How long the next Gemini call may run, or a DeadlineError when too little of
+// the request's budget is left to start one.
+function nextCallTimeout(remainingMs: () => number): number {
+  const left = remainingMs();
+  if (left < MIN_REMAINING_MS) throw new DeadlineError();
+  return Math.min(GEMINI_CALL_TIMEOUT_MS, left);
 }
 
 async function callGeminiWithRetry(
   genAI: GoogleGenerativeAI,
   parts: (string | Part)[],
-  systemInstruction: string = SYSTEM_PROMPT,
+  systemInstruction: string,
+  remainingMs: () => number,
   onInfo?: (info: GeminiCallInfo) => void,
 ): Promise<string> {
   const PRIMARY = 'gemini-3.1-flash-lite';
   const FALLBACK = 'gemini-3.5-flash';
-  // Backoff schedule for transient 503 overloads on the primary model. A
-  // rate-limit (429) does NOT retry the same model — retrying wastes the daily
-  // RPD allowance — it drops straight to the fallback's separate quota bucket.
-  // RECITATION and any other error are surfaced to the caller to handle.
-  const backoffsMs = [0, 1000, 2500];
+  // One retry of the primary on a transient 503 overload or a call timeout,
+  // then the fallback model. A rate-limit (429) does NOT retry the same model —
+  // retrying wastes the daily RPD allowance — it drops straight to the
+  // fallback's separate quota bucket. RECITATION and any other error are
+  // surfaced to the caller to handle. Every call is capped by
+  // GEMINI_CALL_TIMEOUT_MS and the request's remaining budget (#275).
+  const backoffsMs = [0, 1000];
+  let lastPrimaryError: unknown = null;
 
   for (let attempt = 0; attempt < backoffsMs.length; attempt++) {
     if (backoffsMs[attempt] > 0) await sleep(backoffsMs[attempt]);
+    const timeoutMs = nextCallTimeout(remainingMs);
     console.log(`${PRIMARY} attempt ${attempt + 1}/${backoffsMs.length}`);
     onInfo?.({ model: PRIMARY, attempts: attempt + 1 });
     try {
-      return await generateWithModel(genAI, PRIMARY, parts, systemInstruction);
+      return await generateWithModel(genAI, PRIMARY, parts, systemInstruction, timeoutMs);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`${PRIMARY} failed: ${message}`);
-      if (isOverloadError(err)) {
+      lastPrimaryError = err;
+      if (isOverloadError(err) || isTimeoutError(err)) {
         if (attempt < backoffsMs.length - 1) continue; // transient — retry primary
         break; // out of retries — try the fallback model
       }
@@ -260,10 +308,17 @@ async function callGeminiWithRetry(
     }
   }
 
-  // Quota/overload — try the fallback model on its separate quota bucket.
+  // Quota/overload/timeout — try the fallback model on its separate quota bucket.
+  let timeoutMs: number;
+  try {
+    timeoutMs = nextCallTimeout(remainingMs);
+  } catch (deadline) {
+    // Out of time for the fallback: a quota error still says "quota", not "busy".
+    throw isRateLimitError(lastPrimaryError) ? lastPrimaryError : deadline;
+  }
   console.log(`${PRIMARY} unavailable, falling back to ${FALLBACK}`);
   onInfo?.({ model: FALLBACK, attempts: backoffsMs.length + 1 });
-  return generateWithModel(genAI, FALLBACK, parts, systemInstruction);
+  return generateWithModel(genAI, FALLBACK, parts, systemInstruction, timeoutMs);
 }
 
 function parseRecipeJson(rawText: string): Record<string, unknown> | null {
@@ -421,16 +476,16 @@ function jsonLdToRecipe(ld: JsonLdRecipe, source: string): Record<string, unknow
   };
 }
 
+const GEMINI_BUSY_MESSAGE = 'Gemini is experiencing high demand right now. Please try again in a moment.';
+
 function sendGeminiError(res: VercelResponse, err: unknown): VercelResponse {
   if (isRateLimitError(err)) {
     return res.status(429).json({
       error: 'Your Gemini API key has hit its rate limit or daily quota. Wait a bit and try again, or upgrade your key at aistudio.google.com.',
     });
   }
-  if (isOverloadError(err)) {
-    return res.status(503).json({
-      error: 'Gemini is experiencing high demand right now. Please try again in a moment.',
-    });
+  if (err instanceof DeadlineError || isTimeoutError(err) || isOverloadError(err)) {
+    return res.status(503).json({ error: GEMINI_BUSY_MESSAGE });
   }
   if (isRecitationError(err)) {
     return res.status(422).json({
@@ -489,6 +544,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const genAI = new GoogleGenerativeAI(apiKey);
+  // What's left of this request's time budget (#275). Measured from the start
+  // of the handler, so auth and the profile read count against it.
+  const remainingMs = () => REQUEST_BUDGET_MS - timer.elapsed();
 
   // Every request that gets past this point ends at exactly one finish() call:
   // it counts the method (with duration bucket) and logs the one timing line.
@@ -524,7 +582,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } else {
       try {
         const raw = await timer.stage('vision', () =>
-          callGeminiWithRetry(genAI, imageParts, SYSTEM_PROMPT, (i) => timer.gemini('vision', i)),
+          callGeminiWithRetry(genAI, imageParts, SYSTEM_PROMPT, remainingMs, (i) => timer.gemini('vision', i)),
         );
         const data = parseRecipeJson(raw);
         if (data) {
@@ -538,6 +596,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         fallbackReasons.push(`vision-${classifyGeminiError(err)}`);
         console.error(`vision failed (${isRecitationError(err) ? 'recitation' : 'error'}): ${err instanceof Error ? err.message : String(err)} — falling back to OCR`);
       }
+    }
+
+    // Out of time for OCR (a cold Tesseract start alone can take 10–20 s): stop
+    // here with "busy, try again" rather than run into Vercel's 60 s limit.
+    if (remainingMs() < MIN_REMAINING_MS) {
+      fallbackReasons.push('ocr-deadline');
+      console.log('extract-recipe: deadline reached before OCR');
+      await finish('failed', fallbackReasons);
+      return res.status(503).json({ error: GEMINI_BUSY_MESSAGE });
     }
 
     // 2. OCR FALLBACK — transcribe deterministically, then structure the text.
@@ -562,7 +629,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!isRateLimitError(visionError) && !isRecitationError(visionError)) {
         try {
           const raw = await timer.stage('ocrGemini', () =>
-            callGeminiWithRetry(genAI, [ocrUserPrompt(ocrText)], OCR_SYSTEM_PROMPT, (i) => timer.gemini('ocrGemini', i)),
+            callGeminiWithRetry(genAI, [ocrUserPrompt(ocrText)], OCR_SYSTEM_PROMPT, remainingMs, (i) => timer.gemini('ocrGemini', i)),
           );
           const structured = parseRecipeJson(raw);
           if (structured) {
@@ -680,9 +747,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // 2. No usable structured data (or it was missing its method) — let Gemini
   //    structure the page text.
   try {
-    const rawText = await callGeminiWithRetry(genAI, [
-      `The following is text extracted from ${hostname}.\n\n${pageText}\n\n${USER_PROMPT}`,
-    ]);
+    const rawText = await callGeminiWithRetry(
+      genAI,
+      [`The following is text extracted from ${hostname}.\n\n${pageText}\n\n${USER_PROMPT}`],
+      SYSTEM_PROMPT,
+      remainingMs,
+    );
     const data = parseRecipeJson(rawText);
     if (data) {
       await finish('url+gemini');
