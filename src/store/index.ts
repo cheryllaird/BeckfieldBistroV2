@@ -4,6 +4,7 @@ import { signOut as firebaseSignOut } from 'firebase/auth';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { idbStorage } from '../lib/idbStorage';
+import { createMemoryStorage, isDevPreview } from '../lib/devPreview';
 import { LEGAL } from '../lib/legal';
 import { shouldShowTipPrompt } from '../lib/tips';
 import { clearFirestoreCache, deleteAccountOnServer } from '../lib/account';
@@ -1119,7 +1120,9 @@ export const useStore = create<Store>()(
       // far larger quota, so the full state — images included — persists for a
       // reliable offline library. The adapter also swallows write errors so a
       // persist failure can never throw out of a store action.
-      storage: createJSONStorage(() => idbStorage),
+      // The dev-only page preview persists to memory, so it never touches
+      // the real app's IndexedDB state on the same origin.
+      storage: createJSONStorage(() => (isDevPreview ? createMemoryStorage() : idbStorage)),
       // Persist auth identity AND data collections so the library loads
       // immediately from storage when offline, without waiting for Firestore's
       // own IndexedDB cache (which requires a live auth token to initialise and
