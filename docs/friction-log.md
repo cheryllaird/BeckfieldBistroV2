@@ -29,8 +29,15 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
-### 2026-11-29: Merged ADRs keep saying "Proposed"
+### 2026-12-07: build-ready branch name clashes with the cloud session's assigned branch
 - **Status:** open
+- **Who:** agent (build-ready / ship-feature, cloud session)
+- **Task:** fixing #275 (photo import time budget)
+- **Friction:** `build-ready` says to branch `claude/<issue>-<slug>`, but the cloud session may push only to its assigned `ccr-…` branch. Had to pick one; used the session branch, so the PR's branch name doesn't follow the skill.
+- **Suggested fix:** in `build-ready` and `ship-feature`, say "use the session's assigned branch when one is given, otherwise `claude/<issue>-<slug>`".
+
+### 2026-11-29: Merged ADRs keep saying "Proposed"
+- **Status:** fixed in this PR (template now defaults to `Accepted` and says `Proposed` is never merged; `write-adr` says the same)
 - **Who:** agent (nightly-docs)
 - **Task:** nightly docs sync; ADRs 0018 (#229) and 0020 (#260) merged with `Status: Proposed`
 - **Friction:** `write-adr` says to write `Accepted` (the merge accepts it), but the template's
@@ -40,7 +47,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   `Proposed` is right.
 
 ### 2026-11-22: No local way to run a workflow's github-script
-- **Status:** open
+- **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/266
 - **Who:** agent (conflict-nudge / pr-sweep session)
 - **Task:** adding `.github/workflows/conflict-nudge.yml`
 - **Friction:** no `actionlint` or `act`, so the inline script could only be checked by hand
@@ -198,12 +205,15 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Seen again:** 2026-11-11, same items still reported by knip; also dropped the unused `SLOW_AFTER_MS` export (`src/pages/NewRecipe/ExtractionProgress.tsx`).
 - **Seen again:** 2026-11-16, same items still reported. Added the root `test-*.ts` smoke scripts as knip entries, so they no longer show as unused files; the devDependency and `initFirebaseAdmin` remain for a human.
 - **Seen again:** 2026-11-21, same two items still reported by knip; nothing else left in its report. Removed the unused Vite template images in `src/assets/` instead (knip doesn't scan images).
+- **Seen again:** 2026-12-05, same two items, plus `CacheEntry` (already removed in open PR #265, unmerged since 2026-11-30). Six `agent:nightly` cleanup PRs are open at once, so each night's knip report repeats and the agent has to pick around open work. Extracted the store's recency helpers into `src/store/recency.ts` instead.
 - **Seen again:** 2026-11-22, same two items still reported, nothing else in knip's report. Split `ShopItem`/`MealSourcesModal` out of `src/pages/ShoppingList/index.tsx` instead.
 - **Seen again:** 2026-11-23, same two items still reported. Dropped the unused `FetchFailureKind` type export (`api/_utils/fetchErrors.ts`) instead.
 - **Seen again:** 2026-11-26, same two items still reported, nothing else in knip's report. Split `MealChip` and its servings/delete modals out of `src/pages/Plan/DayRow.tsx` instead, with characterisation tests first.
 - **Seen again:** 2026-11-27, same two items still reported, nothing else in knip's report. Split the ingredients and method tabs out of `src/pages/RecipeDetail/index.tsx` instead (with new characterisation tests).
 - **Seen again:** 2026-11-29, same two items still reported, nothing else in knip's report. Split the header and list tabs out of `src/pages/ShoppingList/index.tsx` into `ShoppingListHeader.tsx` instead (with new characterisation tests).
+- **Seen again:** 2026-11-30, same two items still reported; also dropped the unused `CacheEntry` type export (`scripts/ocr-eval/cache.ts`).
 - **Seen again:** 2026-12-01, same two items still reported (plus `CacheEntry`, already handled by open PR #265). Split the ingredient-section and method-step editors out of `src/pages/NewRecipe/RecipeForm.tsx` instead (with new characterisation tests); `NewRecipe/index.tsx` and `ShoppingList/index.tsx` were skipped because open PRs #251, #226 and #220 edit them.
+- **Seen again:** 2026-12-06, same two items still reported, nothing else in knip's report (`CacheEntry` is already handled by open PR #265). Five earlier nightly cleanup PRs (#265, #268–#272) are still open and unmerged, so the usual split candidates (store, ShoppingList, RecipeDetail, RecipeForm, recipeParsers) were all taken; moved the servings/delete modals out of `src/pages/Plan/MealChip.tsx` into `MealChipModals.tsx` instead.
 
 ### 2026-11-09: Write-path wake was silently throttled away, and lib/firestore.ts had no tests
 - **Who:** agent (interactive)
