@@ -178,14 +178,24 @@ uses 2048/0.9, which stays under the endpoint's 8 MB body limit.
 
 ### 5.4 Shared Gemini retry — `callGeminiWithRetry(genAI, parts, systemInstruction?)`
 - `PRIMARY = gemini-3.1-flash-lite`, `FALLBACK = gemini-3.5-flash`.
-- Retries the primary on **503 overload** with backoff `[0, 1000, 2500] ms`; a **429
+- Retries the primary **once** (after 1 s) on a **503 overload**, then uses the
+  fallback. A primary call that **times out** goes straight to the fallback; a **429
   rate‑limit** skips straight to the fallback model (separate quota bucket).
+- **Time budget (#275).** Primary calls are capped at `PRIMARY_CALL_TIMEOUT_MS` (12 s),
+  because an overloaded primary tends to hang rather than answer. The fallback may use
+  whatever is left of the request's `REQUEST_BUDGET_MS` (50 s, counted from the start of
+  the handler, under Vercel's 60 s `maxDuration`). With less than `MIN_REMAINING_MS`
+  (15 s) left, no further Gemini call starts (`DeadlineError`) and the photo path skips
+  OCR, so the user gets the 503 "high demand, try again" message instead of a
+  cut-off. If OCR already ran, a deadline on the OCR + Gemini step still falls to the
+  local parser, which is instant.
 - **RECITATION and any other error are thrown to the caller.** RECITATION is never
   retried with Gemini in any form: photos → OCR + local parser; URLs → partial
   JSON‑LD or a clear 422. There is intentionally **no temperature‑1.3 recovery**.
 
 ### 5.5 Error classification & mapping
-- `isRateLimitError` → 429, `isOverloadError` → 503, `isRecitationError` → 422,
+- `isRateLimitError` → 429, `isOverloadError` / `isTimeoutError` / `DeadlineError` → 503
+  "high demand", `isRecitationError` → 422,
   else → 502. Centralized in `sendGeminiError(res, err)`.
 
 ---
@@ -361,9 +371,10 @@ why each Gemini step that was tried didn't produce the recipe, keyed
 
 | Step | Reasons |
 |------|---------|
-| `vision` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json`, `forced` (`forceOcr`) |
-| `ocrGemini` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json` |
-| `urlGemini` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json` |
+| `vision` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json`, `forced` (`forceOcr`) |
+| `ocr` | `deadline` (too little time left to start OCR; method is `failed`, status 503) |
+| `ocrGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
+| `urlGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
 | `urlFetch` | `timeout`, `refused`, `http401`/`403`/`429`/`451`/`503`/`404`/`410`, `http4xx`/`http5xx`/`httpother` (any other status), `bad-url`, `not-html`, `error` (the fetch itself failed; method is `failed`) |
 
 One request can add several (e.g. `vision-overload` then `ocrGemini-bad-json` →

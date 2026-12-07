@@ -29,7 +29,7 @@ export interface CachedOcr {
   fractionsRecovered?: number;
 }
 
-export interface CacheEntry {
+interface CacheEntry {
   key: string;
   ocr: CachedOcr;
 }
