@@ -9,9 +9,10 @@ import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { BistroMemberList } from './BistroMemberList';
 import { InviteMemberModal } from './InviteMemberModal';
+import { OtherBistros } from './OtherBistros';
 
 // Manages the bistro being viewed: its name, members and pending invites, and
-// lists the user's other bistros. Switching also lives in the header menu.
+// lists the user's other bistros (OtherBistros). Switching also lives in the header menu.
 export function BistroCard() {
   const user = useStore((s) => s.user);
   const bistros = useStore((s) => s.bistros);
@@ -19,9 +20,6 @@ export function BistroCard() {
   const activeId = useStore(scopeOf);
   const renameBistro = useStore((s) => s.renameBistro);
   const leaveBistro = useStore((s) => s.leaveBistro);
-  const switchBistro = useStore((s) => s.switchBistro);
-  const defaultBistroId = useStore((s) => s.defaultBistroId);
-  const setDefaultBistro = useStore((s) => s.setDefaultBistro);
   const refreshInvites = useStore((s) => s.refreshInvites);
   const { isOnline } = useOnlineStatus();
 
@@ -73,11 +71,6 @@ export function BistroCard() {
     });
 
   const ownerName = bistro.members[bistro.ownerUid]?.name ?? 'someone';
-  const otherBistros = Object.values(bistros).filter((b) => b.id !== bistro.id);
-  // Own bistro first, then the rest by name — as in the header menu.
-  const launchOptions = Object.values(bistros).sort((a, b) =>
-    a.id === user.uid ? -1 : b.id === user.uid ? 1 : a.name.localeCompare(b.name),
-  );
 
   return (
     <Card className="flex flex-col gap-4">
@@ -169,43 +162,7 @@ export function BistroCard() {
         </Button>
       ))}
 
-      {otherBistros.length > 0 && (
-        <div className="flex flex-col gap-2 pt-3 border-t border-slate-100">
-          <p className="text-xs font-medium text-slate-600 uppercase tracking-wide">Your other bistros</p>
-          {otherBistros.map((b) => (
-            <div key={b.id} className="flex items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <p className="text-sm text-slate-800 truncate">{b.name}</p>
-                <p className="text-xs text-slate-400">
-                  {b.memberUids.length} member{b.memberUids.length === 1 ? '' : 's'}
-                </p>
-              </div>
-              <Button size="sm" variant="secondary" onClick={() => switchBistro(b.id)}>
-                Open
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {launchOptions.length > 1 && (
-        <div className="flex flex-col gap-1.5 pt-3 border-t border-slate-100">
-          <label htmlFor="default-bistro" className="text-xs font-medium text-slate-600 uppercase tracking-wide">
-            Open on launch
-          </label>
-          <select
-            id="default-bistro"
-            value={defaultBistroId ?? ''}
-            onChange={(e) => setDefaultBistro(e.target.value || null)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-300"
-          >
-            <option value="">Last bistro I had open</option>
-            {launchOptions.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
-        </div>
-      )}
+      <OtherBistros currentId={bistro.id} userUid={user.uid} />
 
       {inviteOpen && (
         <InviteMemberModal
