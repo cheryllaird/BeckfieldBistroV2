@@ -11,8 +11,8 @@ description: Write an architecture decision record in docs/adr/ for Beckfield Bi
 3. Copy `docs/adr/0000-template.md` to `docs/adr/NNNN-kebab-case-title.md`. Title is the decision
    in the imperative ("Use X for Y").
 4. Fill every section:
-   - **Status:** `Accepted` (the reviewer's merge accepts it); **Date:** today; **PR:** add once
-     the PR exists.
+   - **Status:** `Accepted` (the reviewer's merge accepts it; never merge one as `Proposed`);
+     **Date:** today; **PR:** add once the PR exists.
    - **Context:** facts and constraints, with file paths. No advocacy.
    - **Decision:** what, where, and what it applies to.
    - **Consequences:** costs, new obligations, when to revisit.
