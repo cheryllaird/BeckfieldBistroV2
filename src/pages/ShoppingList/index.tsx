@@ -1,9 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { useSwipeNavigate } from '../../hooks/useSwipeNavigate';
-import { useNavigate } from 'react-router-dom';
-import { Undo2, ArrowUpDown, ShoppingBag, Pencil, ChevronRight } from 'lucide-react';
+import { ArrowUpDown } from 'lucide-react';
 import { useStore } from '../../store';
-import { Button } from '../../components/ui/Button';
 import { generateId } from '../../lib/utils';
 import { categorize, itemCategoryKey } from '../../lib/ingredients';
 import type { ShoppingCategory, ShoppingItem, ShoppingListType } from '../../types';
@@ -15,18 +13,12 @@ import { CATEGORY_ORDER } from './categoryOrder';
 import { ShopItem } from './ShopItem';
 import { EmptyListState } from './EmptyListState';
 import { ManualAddInput } from './ManualAddInput';
-
-type Mode = 'shop' | 'edit';
-
-const LIST_TABS: { id: ShoppingListType; label: string }[] = [
-  { id: 'immediate', label: 'Immediate' },
-  { id: 'stock-up', label: 'Stock up' },
-];
+import { ShoppingListHeader, ListTabs, type Mode } from './ShoppingListHeader';
+import { LIST_TABS } from './listTabs';
 
 const listTypeOf = (item: ShoppingItem): ShoppingListType => item.listType ?? 'immediate';
 
 export function ShoppingListPage() {
-  const navigate = useNavigate();
   const {
     shoppingItems,
     toggleShoppingItem,
@@ -231,68 +223,14 @@ export function ShoppingListPage() {
     // flex-1 so the page fills the layout's <main>; the swipe body below then
     // stretches to the bottom of the screen even when the list is short.
     <div className="flex-1 flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold text-slate-800 shrink-0">Shopping list</h2>
-          <div className="flex items-center gap-1.5">
-          {history.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={handleUndo} aria-label="Undo">
-              <Undo2 size={14} />
-            </Button>
-          )}
-          {/* Tab switcher */}
-          <div className="flex gap-1 bg-slate-100 rounded-xl p-0.5">
-            <button
-              onClick={() => setMode('shop')}
-              className={[
-                'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all',
-                mode === 'shop'
-                  ? 'bg-white text-slate-800 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700',
-              ].join(' ')}
-            >
-              <ShoppingBag size={12} /> Shop
-            </button>
-            <button
-              onClick={() => setMode('edit')}
-              className={[
-                'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all',
-                mode === 'edit'
-                  ? 'bg-white text-slate-800 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700',
-              ].join(' ')}
-            >
-              <Pencil size={12} /> Edit
-            </button>
-          </div>
-        </div>
-        </div>
-        <button
-          onClick={() => navigate('/pantry')}
-          className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-amber-600 transition-colors self-start"
-        >
-          View store cupboard <ChevronRight size={12} />
-        </button>
-      </div>
+      <ShoppingListHeader
+        mode={mode}
+        onModeChange={setMode}
+        canUndo={history.length > 0}
+        onUndo={handleUndo}
+      />
 
-      {/* List tabs: Immediate / Stock up */}
-      <div className="flex gap-1 bg-slate-100 rounded-xl p-1">
-        {LIST_TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            onClick={() => setActiveList(id)}
-            className={[
-              'flex-1 flex items-center justify-center px-3 py-2 text-sm font-medium rounded-lg transition-all',
-              activeList === id
-                ? 'bg-white text-slate-800 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700',
-            ].join(' ')}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <ListTabs activeList={activeList} onChange={setActiveList} />
 
       {/* Swipeable list body — swipe left/right to switch between lists.
           flex-1 (with the default min-height:auto, so long lists still push the

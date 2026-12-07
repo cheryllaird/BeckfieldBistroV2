@@ -16,6 +16,10 @@ export type ExtractedRecipe = Partial<Recipe> & { extractionMethod?: string };
 export const CONNECTION_LOST_MESSAGE =
   'Connection lost while reading the recipe. Check your signal and try again.';
 
+/** Matches the server's 503 message (`api/extract-recipe.ts`). */
+export const GEMINI_BUSY_MESSAGE =
+  'Gemini is experiencing high demand right now. Please try again in a moment.';
+
 /**
  * POSTs to /api/extract-recipe and returns the parsed recipe. A request or
  * response body that fails because the connection dropped (authedFetch's
@@ -37,9 +41,10 @@ async function postExtraction(user: User, body: Record<string, string>): Promise
 
   if (!response.ok) {
     const errBody = await response.json().catch(() => ({}));
-    throw new RecipeExtractionError(
-      errBody.error ?? "Couldn't read a recipe. Try again, or add it manually."
-    );
+    // A 504 is the platform cutting the request off at its time limit, so its
+    // body isn't our JSON. That only happens when Gemini is slow (#275).
+    const fallback = response.status === 504 ? GEMINI_BUSY_MESSAGE : "Couldn't read a recipe. Try again, or add it manually.";
+    throw new RecipeExtractionError(errBody.error ?? fallback);
   }
 
   try {
