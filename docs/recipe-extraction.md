@@ -47,8 +47,12 @@ as OCR text) — that would circumvent the filter.
 | Client wrapper | `src/lib/recipeExtraction.ts` | Resize image, attach auth token, POST to the API, surface errors |
 | Client UI | `src/pages/NewRecipe/index.tsx` | Capture/crop/URL entry, call the wrapper, populate the editable form |
 | API handler | `api/extract-recipe.ts` | Auth, key decryption, the full method ladders, analytics, response shaping |
-| OCR module | `api/_utils/ocr.ts` | Image preprocessing, Tesseract engine, **column reflow**, quality gate |
+| OCR module | `api/_utils/ocr.ts` | Image preprocessing, Tesseract engine, quality gate |
+| Column reflow | `api/_utils/columnReflow.ts` | Rebuilds reading order of side‑by‑side columns from word boxes |
+| Fraction recovery | `api/_utils/fractions.ts` | Finds misread fraction glyphs and decides what the re-read evidence adds up to |
 | Parsers | `api/_utils/recipeParsers.ts` | Deterministic ingredient/step parsing, `parseRecipeText`, JSON‑LD helpers' dependencies |
+| OCR line clean‑up | `api/_utils/ocrLines.ts` | Bullets, junk, nutrition boxes, unit misreads — line classification for `parseRecipeText` |
+| Fetch errors | `api/_utils/fetchErrors.ts` | Sorts a failed page fetch into blocked site / bad link, with the user message and `urlFetch-*` reason |
 | Crypto | `api/_utils/crypto.ts` | AES‑256‑GCM decrypt of the per‑user Gemini key |
 | Traineddata | `api/_tessdata/eng.traineddata.gz` | English Tesseract model, bundled into the function |
 | Function config | `vercel.json` | `maxDuration: 60` and `includeFiles` for the Tesseract runtime |
@@ -141,6 +145,20 @@ uses 2048/0.9, which stays under the endpoint's 8 MB body limit.
 ### 5.3 URL ladder (JSON‑LD first)
 1. Fetch the page (5 s timeout, must be `text/html`); derive `coverImage`
    (`extractPageImage`) and `pageText` (`stripHtml`, newline‑collapsing).
+   A failed fetch ends as **`failed`** with a `urlFetch-*` reason, sorted by
+   `api/_utils/fetchErrors.ts`:
+   - **Blocked site** (timeout, refused or dropped connection, HTTP
+     401/403/429/451/503) → **502** "This site doesn't allow automatic imports.
+     Take a screenshot and use Photo, or add it with Manual." Some sites' bot
+     protection never answers an automated request, so it hangs until the
+     timeout; a longer timeout doesn't help.
+   - **Bad link** (blocked/invalid address, unknown host, HTTP 404/410) and
+     anything else → **400** "Could not fetch the recipe page. Check the URL and
+     try again."
+   - Not `text/html` → 400 "URL does not point to an HTML page".
+
+   The blocked-site hint is only for fetch failures. A RECITATION message never
+   suggests Photo, screenshots or pasting (ADR 0010).
 2. **`url+structured`** — `findJsonLdRecipe(html)` + `jsonLdToRecipe(ld, hostname)`.
    A `schema.org/Recipe` node (exact to source, free, RECITATION‑proof) → return —
    **but only when it actually carries a method.** A page that publishes a Recipe
@@ -160,14 +178,24 @@ uses 2048/0.9, which stays under the endpoint's 8 MB body limit.
 
 ### 5.4 Shared Gemini retry — `callGeminiWithRetry(genAI, parts, systemInstruction?)`
 - `PRIMARY = gemini-3.1-flash-lite`, `FALLBACK = gemini-3.5-flash`.
-- Retries the primary on **503 overload** with backoff `[0, 1000, 2500] ms`; a **429
+- Retries the primary **once** (after 1 s) on a **503 overload**, then uses the
+  fallback. A primary call that **times out** goes straight to the fallback; a **429
   rate‑limit** skips straight to the fallback model (separate quota bucket).
+- **Time budget (#275).** Primary calls are capped at `PRIMARY_CALL_TIMEOUT_MS` (12 s),
+  because an overloaded primary tends to hang rather than answer. The fallback may use
+  whatever is left of the request's `REQUEST_BUDGET_MS` (50 s, counted from the start of
+  the handler, under Vercel's 60 s `maxDuration`). With less than `MIN_REMAINING_MS`
+  (15 s) left, no further Gemini call starts (`DeadlineError`) and the photo path skips
+  OCR, so the user gets the 503 "high demand, try again" message instead of a
+  cut-off. If OCR already ran, a deadline on the OCR + Gemini step still falls to the
+  local parser, which is instant.
 - **RECITATION and any other error are thrown to the caller.** RECITATION is never
   retried with Gemini in any form: photos → OCR + local parser; URLs → partial
   JSON‑LD or a clear 422. There is intentionally **no temperature‑1.3 recovery**.
 
 ### 5.5 Error classification & mapping
-- `isRateLimitError` → 429, `isOverloadError` → 503, `isRecitationError` → 422,
+- `isRateLimitError` → 429, `isOverloadError` / `isTimeoutError` / `DeadlineError` → 503
+  "high demand", `isRecitationError` → 422,
   else → 502. Centralized in `sendGeminiError(res, err)`.
 
 ---
@@ -178,7 +206,7 @@ Behind the `OcrEngine` interface so a cloud OCR (e.g. Google Cloud Vision) can r
 Tesseract by adding one class and switching `getOcrEngine()` — callers never change.
 
 ```ts
-interface OcrResult { text: string; confidence: number; columnsReflowed: boolean }
+interface OcrResult { text: string; rawText: string; confidence: number; columnsReflowed: boolean; fractionsRecovered?: number; coldWorker?: boolean }
 interface OcrEngine { readonly name: string; recognize(image: Buffer): Promise<OcrResult> }
 ```
 
@@ -188,21 +216,54 @@ interface OcrEngine { readonly name: string; recognize(image: Buffer): Promise<O
   Language `eng` from `api/_tessdata/eng.traineddata.gz` (bundled via `includeFiles`).
 - **`preprocessForOcr(image)`** — sharp: EXIF `rotate()`, upscale small images toward
   ~300 dpi (cap ~2800/3000 px), grayscale, `normalize`, `sharpen`, PNG. No hard
-  threshold (Tesseract's Otsu handles uneven lighting better).
-- **Column reflow — `reflowColumns` (the important part).** Tesseract merges
-  side‑by‑side columns (ingredients | method) into single lines, gluing ingredient
-  text to method text so the structuring step drops ingredients. The reflow rebuilds
-  reading order from **word bounding boxes**:
-  1. Detect wide inter‑word gaps; require enough of them clustered at a consistent x
-     (else it's single‑column → return `null`, pass through unchanged).
-  2. Fit the **method column's left edge** as a sloped line (least squares on gap
-     right‑edges) — the divider is the second column's start, which is stable even as
-     ingredient line lengths vary and the page tilts/curves in a hand‑held photo.
-  3. Classify each row by the vertical **two‑column band**: rows inside it are split at
-     the local edge (robust to OCR fusing an ingredient's last word with the method
-     word beside it); rows outside it (title/intro/note/footer) are kept whole.
-  4. Emit the left column top‑to‑bottom, then the right. `columnsReflowed` records
-     whether a reflow happened (also logged server‑side).
+  threshold (Tesseract's Otsu handles uneven lighting better). Optional
+  `PreprocessOptions` (`targetLongest`, `normalize`, `sharpen`, `threshold`) exist only
+  for comparing variants in the offline eval; production passes none.
+- **`rawText`** — Tesseract's own text before column reflow. Production uses `text`;
+  `rawText` lets the eval measure what the reflow adds.
+- **Column reflow — `reflowColumns` in `api/_utils/columnReflow.ts` (the important
+  part).** Recipe pages set ingredients, method and side notes in two to four
+  side‑by‑side columns, and Tesseract often reads straight across them ("1 tbsp honey
+  (or brown rice syrup Place the soy sauce…"). No text parser can untangle that, so the
+  reflow rebuilds reading order from **word bounding boxes**:
+  1. Wide inter‑word gaps are gutter candidates.
+  2. Gutters are found as **density peaks** of where the next column starts — not by
+     chaining nearby candidates, which a mangled column full of wide gaps would merge
+     into one useless group. A gutter needs several rows, real text to its left (a
+     gap after a bullet glyph is not a gutter), and a band where its rows are close
+     together (gaps lining up by chance far apart do not make it live in between).
+     A gutter crossed by words on most rows of its band is rejected.
+  3. Each gutter is fitted as a sloped line (tilted photos). Lines are split where a
+     wide gap sits on a live gutter — step numbers may hang a little left of their
+     column — or, for columns set so tight that OCR fused them, at the first word
+     past the edge.
+  4. A narrow **sliver of the facing page** down the left edge ("bay", "ier", "tray")
+     is lifted off each line and emitted last, so it cannot glue onto ingredients.
+  5. Output: the heading block above the columns (title, subtitle, intro) in reading
+     order, then each column top to bottom, left to right, then full‑width footers.
+     A column that runs on below its neighbour stays in its column. No recurring
+     gutter → `null`, Tesseract's text passes through. `columnsReflowed` records
+     whether a reflow happened.
+- **Fraction recovery — `recoverFractions` (in `ocr.ts`, logic in `fractions.ts`).**
+  Tesseract almost never reads fraction glyphs on a photo: "1½" comes back as `1%`,
+  "½" as `¥`, `Ya` or a plain `2`, "¼" as `V4`, "⅓" as `5`. Its confidence does not
+  flag these (`1%` scores 96), so candidates are found by shape instead: an odd token
+  (`%`, `¥`, `V4`, `Ya`…) at the start of a line, after bullets, or after "of", or a
+  lone leading digit too wide to be a digit. Each glyph is cropped from the image
+  (between the whole‑number digit and the next word, then trimmed to the ink),
+  enlarged, and its top‑left and bottom‑right quarters are read as single digits.
+  `resolveFraction` accepts only a kitchen fraction (½ ⅓ ⅔ ¼ ¾ ⅛) read from the image,
+  ½ from a lone denominator of 2, or an unambiguous misread (`V4` → ¼) that the image
+  does not contradict. **Anything else leaves the OCR text unchanged** — `1%` is ½ or
+  ¼, so it is never guessed. Corrections go into `text`; `rawText` stays Tesseract's
+  own. The worker's page settings are restored after the pass. Adds well under a
+  second per photo.
+  The pass is **best effort and bounded**: at most 24 candidates and 3 s per page,
+  the page is decoded once, and any failure in it is logged (message only) and
+  skipped — the page read is kept. Only a failed settings restore fails the call, so
+  the half‑configured worker is dropped. The reflow likewise declines pages beyond
+  any real recipe (over 1,500 lines or 5,000 gap candidates) and keeps Tesseract's
+  text, so crafted input cannot make the gutter search expensive.
 - **Quality gate — `assessOcrQuality`.** All must hold: text ≥ **150** chars,
   confidence ≥ **60**, alpha ratio (`[A-Za-z]` / non‑whitespace) ≥ **0.55**, non‑empty
   lines ≥ **6**. Failing any one routes the photo back to `gemini-vision` (or `failed`).
@@ -231,9 +292,22 @@ JSON‑LD path.
   `HowToStep`/`HowToSection`/`ItemList` (or untyped) wrappers, stripping any HTML
   tags/entities embedded in step text.
 - `parseIsoDuration(iso)` — `PT15M` → "15 mins".
-- `parseRecipeText(ocrText)` — the OCR last‑resort structurer: rejoins hyphenation,
-  finds INGREDIENTS/METHOD headers (or bounds the contiguous amount‑led block when a
-  cookbook uses "For the …" sub‑headings), and groups steps.
+- `parseRecipeText(ocrText)` — the OCR last‑resort structurer. Lines are first cleaned
+  by `api/_utils/ocrLines.ts`: bullet glyphs Tesseract reads as `#`, `@`, `©`, `¢` are
+  stripped (and flag the line as an ingredient), a mid‑line bullet splits two fused
+  ingredient columns, junk lines, nutrition boxes and page numbers are dropped (after
+  servings and times are read), and unit misreads (`thsp`, `1tbsp`) are fixed. Then:
+  - INGREDIENTS/METHOD headers are used when present. Otherwise the ingredients are
+    **runs** of amount‑led or bulleted lines, with section headers and up to two
+    wrapped lines each; a stray single amount line cannot stretch the block.
+  - The method is the stretches of prose (two lines at least) after the ingredients
+    start, outside ingredient runs — a second ingredient column can follow the method
+    in reflowed text. Magazine numbering ("2 Add the…", or short with a cooking verb)
+    starts a step; unnumbered methods split into paragraphs where a line ends a
+    sentence well short of the column width, else into sentences.
+  - The title is the first capitals line above the ingredients (joined with its
+    wrapped line or a "with …" subtitle), skipping labels, pull‑quotes and lines
+    opening in lower case.
 
 JSON‑LD helpers live in `api/extract-recipe.ts`: `findJsonLdRecipe(html)` (scans
 `application/ld+json`, handles `@graph` and array `@type`) and `jsonLdToRecipe(ld,
@@ -297,9 +371,11 @@ why each Gemini step that was tried didn't produce the recipe, keyed
 
 | Step | Reasons |
 |------|---------|
-| `vision` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json`, `forced` (`forceOcr`) |
-| `ocrGemini` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json` |
-| `urlGemini` | `recitation`, `rate-limit`, `overload`, `error`, `bad-json` |
+| `vision` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json`, `forced` (`forceOcr`) |
+| `ocr` | `deadline` (too little time left to start OCR; method is `failed`, status 503) |
+| `ocrGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
+| `urlGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
+| `urlFetch` | `timeout`, `refused`, `http401`/`403`/`429`/`451`/`503`/`404`/`410`, `http4xx`/`http5xx`/`httpother` (any other status), `bad-url`, `not-html`, `error` (the fetch itself failed; method is `failed`) |
 
 One request can add several (e.g. `vision-overload` then `ocrGemini-bad-json` →
 `ocr+local`). `vision-recitation` counts the cookbook photos Gemini declined;
@@ -357,11 +433,101 @@ trace through Tesseract's dynamic `require`. **Removing that glob breaks OCR at 
 - **`forceOcr: true`** in the request body skips vision — use it to exercise/verify the
   OCR path directly.
 - **Server logs** carry `extractionMethod=…`, `ocr confidence=… chars=…
-  columnsReflowed=…`, and gate‑fail reasons.
+  columnsReflowed=…`, and gate‑fail reasons. Vercel keeps runtime logs for **1 hour** on
+  this plan: query them with `since` of 50 minutes or less (`6h`/`24h` fail with "does not
+  retain runtime logs for the requested time range"), and read them soon after a report.
+  Older failures are only visible as counts and `fallbackReasons` in `analytics/extractionStats`
+  (§9). Every URL-path outcome (fetch failures, `url+structured`, `url+gemini`, Gemini
+  failures) has a handler test in `api/extract-recipe.test.ts`.
 - **Response fields** `extractionMethod` and `ocrText` tell you which path ran and what
   the OCR actually read.
 - Tesseract bundling can only be fully verified on a **Vercel preview deploy** — a local
   pass does not prove `includeFiles` is correct.
+
+### 11.1 OCR-only accuracy eval
+
+Measures how accurate the free path (Tesseract + `parseRecipeText`, i.e. `ocr+local`) is,
+with no Gemini. Code: `scripts/eval-ocr.ts` (runner), `scripts/ocr-eval/` (pure scorer,
+corpus format, report rendering, with Vitest tests).
+
+**Corpus format.** A directory with `<id>.jpg`, `<id>.truth.json` (the recipe as it
+should be, plus `extractionMethod` and `editedBeforeSave`) and `manifest.csv` with
+columns `id, layout, handChecked, extractionMethod, editedBeforeSave`. `fixtures/`
+holds a committed corpus of the 4 test photos with hand-written truth, so anyone can run
+the eval end to end:
+
+```bash
+npm run eval:ocr -- --corpus fixtures
+```
+
+It writes `eval-out/report.md`, `report.json` and a self-contained `report.html`
+(per-photo detail: thumbnail, gate, truth vs parsed ingredients and steps, raw and
+reflowed OCR text). Options: `--out <dir>`, `--limit <n>`, and preprocessing variants
+`--target <px>`, `--threshold <0-255>`, `--no-normalize`, `--no-sharpen`.
+
+**Caching Tesseract (`--cache <file>`).** Tesseract is the slow part (about 1.5 minutes
+for 15 photos). The column reflow and `parseRecipeText` only need its output, so tuning
+them doesn't need a fresh OCR run:
+
+```bash
+npm run eval:ocr -- --corpus corpus --cache eval-out/ocr-cache.json
+```
+
+The first run stores each photo's OCR lines (word boxes, after fraction recovery), raw
+and flat text and confidence. Later runs reuse an entry when the photo's bytes and the
+preprocessing options are unchanged, re-run `reflowColumns` and the parser on it, and
+give the same scores as an uncached run (photos read from the cache are marked
+`(cached)`). Changing a photo or a preprocessing option re-runs Tesseract for that photo;
+failed OCR reads are never cached. Changes to `api/_utils/ocr.ts` itself (Tesseract
+settings, fraction recovery) are **not** detected: bump `CACHE_VERSION` in
+`scripts/ocr-eval/cache.ts` or delete the file. Passing a default explicitly (e.g.
+`--threshold` at its default) counts as a different variant and re-runs OCR once. The
+cache holds OCR text from your photos: keep it in `eval-out/` (gitignored, as is any
+`ocr-cache*.json`) and never commit it. The runner refuses any other path inside the repo.
+
+**Exporting the owner's photos (human only).** Agents never run this: it reads
+Firestore with the service account.
+
+1. `FIREBASE_SERVICE_ACCOUNT='…' node scripts/export-ocr-corpus.mjs --uid <your uid>`
+   is a dry run that prints counts. Add `--apply` to write to `corpus/` (`--out` to
+   change). It reads `bistros/{uid}/recipes` and `users/{uid}/recipes` and keeps
+   recipes with `importMeta.method === 'photo'` and a JPEG `originalImage`. Recipes saved
+   before `importMeta` existed have none; those count as photo imports when they have an
+   `originalImage`, which the app only stores for photo imports (their edited status is
+   unknown). Only
+   recipes you created (`userId` is your uid) are exported: other bistro members'
+   recipes are skipped and counted.
+2. `corpus/` and `eval-out/` are gitignored. They hold your own recipes: keep them on
+   your machine and never commit them.
+3. Re-exporting keeps existing truth files and manifest tags (`--overwrite` replaces
+   truth files).
+
+**Hand-checking about 10 photos.** The saved recipe is only an approximation of the
+truth: it may have come from Gemini, and you may have edited it. For a trustworthy
+headline:
+
+1. Pick about 10 photos across layouts (single column, two column, card, handwritten…).
+2. Open `<id>.jpg` beside `<id>.truth.json`. Make the title, servings, each ingredient's
+   `originalText`, `quantity` and `unit`, and the steps match the photo exactly.
+   Steps are compared without their numbering.
+3. In `manifest.csv`, set `layout` to a short tag and `handChecked` to `true`.
+4. Run `npm run eval:ocr -- --corpus corpus`.
+
+**Reading the report.** Headline numbers come from the hand-checked subset (the full
+set if none is marked) at the parser stage. Every metric is also broken down by
+layout tag, stage, edited vs unedited, and hand-checked vs full set.
+
+- Stages: **raw** (Tesseract text before reflow), **reflow** (after `reflowColumns`),
+  **parser** (`parseRecipeText` output). Text stages only measure whether the truth is
+  present in reading order (ingredient recall, step CER, title), so the gap between
+  reflow and parser is what the parser loses.
+- Metrics: quantity+unit exact (of matched ingredients), ingredient recall and
+  precision (fuzzy `originalText`, ≥80% similar), step character error rate, step
+  count match, title (≥80% similar), servings (exact), "≤2 edits" (the user could reach
+  the truth with at most two field edits) and gate pass rate.
+- Gate failures are scored too, although production would not run `ocr+local` on them.
+- Exported photos are the saved `originalImage` (1200px, JPEG q0.72); production OCRs
+  the 2048px q0.9 upload. Scores are therefore a **lower bound**.
 
 ---
 
@@ -369,13 +535,18 @@ trace through Tesseract's dynamic `require`. **Removing that glob breaks OCR at 
 
 - **Silent OCR character errors.** Tesseract can be confidently wrong (`0/O`, `1/l`,
   `5/S`), corrupting quantities without failing the gate. The most insidious accuracy
-  risk. A per‑word‑confidence flag or an `originalText`‑appears‑in‑OCR check would catch
-  it (not yet implemented).
+  risk. Fraction glyphs are re‑read from the image (§6), but only when the evidence is
+  clear: a `%` whose glyph will not read stays wrong, and a fraction misread as an
+  ordinary‑width digit (`4 tsp` for "½ tsp") is not detected at all.
 - **Reflow false positive.** A tabular ingredient list (amounts aligned in one column,
   names in another) can look like two columns and get split, divorcing quantities from
   names.
 - **Reflow miss (`columnsReflowed=false` when it should be true).** Heavy page curvature,
-  columns closer than the min‑gutter, tilt beyond ~11°, or 3+ columns.
+  columns closer than the min‑gutter (~2.5% of page width) on most rows, or tilt beyond
+  ~11°.
+- **Parser heuristics are tuned on few photos.** The OCR fallback parser and reflow were
+  tuned against the owner's 15‑photo corpus (§11.1) and guarded by invented test cases.
+  Add a synthetic test for any new layout rather than tuning to one photo.
 - **Gate too strict / lenient.** Number‑dense recipes can dip below the 0.55 alpha ratio
   (false reject → routed to vision); non‑recipe pages that are merely readable pass and
   get structured into nonsense.
@@ -396,7 +567,7 @@ See git history / the PR discussion for the reasoning behind each threshold.
 - **Add a new method / metric** → call `recordExtractionMethod('<name>')` before the
   response; it auto‑creates the Firestore counter. Set `extractionMethod` on the payload.
 - **Tune OCR thresholds** → constants at the top of `assessOcrQuality` and the reflow
-  detection in `reflowColumns` (`api/_utils/ocr.ts`). Re‑run `test-ocr.ts` against all
+  detection in `reflowColumns` (`api/_utils/columnReflow.ts`). Re‑run `test-ocr.ts` against all
   fixtures after any change.
 
 ---

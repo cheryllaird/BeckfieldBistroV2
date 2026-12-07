@@ -4,7 +4,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getUser } from './_utils/auth.js';
 import { createRateLimiter, parseTrack } from './_utils/trackRules.js';
 
-// POST /api/track — anonymous usage counters (ADR 0019). Body: { event, value },
+// POST /api/track — anonymous usage counters (ADR 0022). Body: { event, value },
 // both from the allow-list in trackRules.ts. Each accepted event adds one to
 // `counts.<event>.<value>` in analytics/usage (lifetime) and
 // analytics/usage-YYYY-MM-DD (daily). Sign-in is required so only app users

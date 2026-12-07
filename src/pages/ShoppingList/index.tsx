@@ -1,43 +1,24 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { useSwipeNavigate } from '../../hooks/useSwipeNavigate';
-import { useNavigate } from 'react-router-dom';
-import {
-  ShoppingCart,
-  Plus,
-  Check,
-  X,
-  Undo2,
-  ArrowUpDown,
-  Zap,
-  ShoppingBag,
-  Pencil,
-  UtensilsCrossed,
-  ChevronRight,
-  Package,
-} from 'lucide-react';
+import { ArrowUpDown } from 'lucide-react';
 import { useStore } from '../../store';
-import { Button } from '../../components/ui/Button';
 import { generateId } from '../../lib/utils';
-import { categorize, formatQuantity, itemCategoryKey } from '../../lib/ingredients';
-import type { MealSource, ShoppingCategory, ShoppingItem, ShoppingListType } from '../../types';
+import { categorize, itemCategoryKey } from '../../lib/ingredients';
+import type { ShoppingCategory, ShoppingItem, ShoppingListType } from '../../types';
 import { GenerateListModal } from './GenerateListModal';
 import { EditItem } from './EditItem';
 import { ItemSheet } from './ItemSheet';
 import { UndoToast } from './UndoToast';
 import { CATEGORY_ORDER } from './categoryOrder';
-import { ModalPortal } from '../../components/ui/ModalPortal';
-
-type Mode = 'shop' | 'edit';
-
-const LIST_TABS: { id: ShoppingListType; label: string }[] = [
-  { id: 'immediate', label: 'Immediate' },
-  { id: 'stock-up', label: 'Stock up' },
-];
+import { ShopItem } from './ShopItem';
+import { EmptyListState } from './EmptyListState';
+import { ManualAddInput } from './ManualAddInput';
+import { ShoppingListHeader, ListTabs, type Mode } from './ShoppingListHeader';
+import { LIST_TABS } from './listTabs';
 
 const listTypeOf = (item: ShoppingItem): ShoppingListType => item.listType ?? 'immediate';
 
 export function ShoppingListPage() {
-  const navigate = useNavigate();
   const {
     shoppingItems,
     toggleShoppingItem,
@@ -242,68 +223,14 @@ export function ShoppingListPage() {
     // flex-1 so the page fills the layout's <main>; the swipe body below then
     // stretches to the bottom of the screen even when the list is short.
     <div className="flex-1 flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold text-slate-800 shrink-0">Shopping list</h2>
-          <div className="flex items-center gap-1.5">
-          {history.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={handleUndo} aria-label="Undo">
-              <Undo2 size={14} />
-            </Button>
-          )}
-          {/* Tab switcher */}
-          <div className="flex gap-1 bg-slate-100 rounded-xl p-0.5">
-            <button
-              onClick={() => setMode('shop')}
-              className={[
-                'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all',
-                mode === 'shop'
-                  ? 'bg-white text-slate-800 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700',
-              ].join(' ')}
-            >
-              <ShoppingBag size={12} /> Shop
-            </button>
-            <button
-              onClick={() => setMode('edit')}
-              className={[
-                'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all',
-                mode === 'edit'
-                  ? 'bg-white text-slate-800 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700',
-              ].join(' ')}
-            >
-              <Pencil size={12} /> Edit
-            </button>
-          </div>
-        </div>
-        </div>
-        <button
-          onClick={() => navigate('/pantry')}
-          className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-amber-600 transition-colors self-start"
-        >
-          View store cupboard <ChevronRight size={12} />
-        </button>
-      </div>
+      <ShoppingListHeader
+        mode={mode}
+        onModeChange={setMode}
+        canUndo={history.length > 0}
+        onUndo={handleUndo}
+      />
 
-      {/* List tabs: Immediate / Stock up */}
-      <div className="flex gap-1 bg-slate-100 rounded-xl p-1">
-        {LIST_TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            onClick={() => setActiveList(id)}
-            className={[
-              'flex-1 flex items-center justify-center px-3 py-2 text-sm font-medium rounded-lg transition-all',
-              activeList === id
-                ? 'bg-white text-slate-800 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700',
-            ].join(' ')}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <ListTabs activeList={activeList} onChange={setActiveList} />
 
       {/* Swipeable list body — swipe left/right to switch between lists.
           flex-1 (with the default min-height:auto, so long lists still push the
@@ -313,40 +240,8 @@ export function ShoppingListPage() {
       <div ref={listBodyRef} className="flex-1 flex flex-col gap-4">
       {listItems.length === 0 ? (
         <div className="flex flex-col gap-5">
-          <div className="flex flex-col items-center gap-4 py-10 text-center animate-fade">
-            {activeList === 'immediate' ? (
-              <ShoppingCart size={48} className="text-slate-200" />
-            ) : (
-              <Package size={48} className="text-slate-200" />
-            )}
-            <div>
-              <p className="text-base font-semibold text-slate-700">
-                Your {activeList === 'immediate' ? 'Immediate' : 'Stock up'} list is empty
-              </p>
-              <p className="text-sm text-slate-400 mt-1">
-                {activeList === 'immediate'
-                  ? 'Generate from your meal plan or add items manually'
-                  : 'Add items you want to keep topped up'}
-              </p>
-            </div>
-            {activeList === 'immediate' && (
-              <Button onClick={() => setGenerateOpen(true)}>
-                <Zap size={14} /> Generate from plan
-              </Button>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <input
-              value={manualItem}
-              onChange={(e) => setManualItem(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddManual()}
-              placeholder="Add item manually…"
-              className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition-colors"
-            />
-            <Button size="sm" onClick={handleAddManual} disabled={!manualItem.trim()} aria-label="Add">
-              <Plus size={14} />
-            </Button>
-          </div>
+          <EmptyListState list={activeList} onGenerate={() => setGenerateOpen(true)} />
+          <ManualAddInput value={manualItem} onChange={setManualItem} onAdd={handleAddManual} />
         </div>
       ) : (
       <>
@@ -367,20 +262,7 @@ export function ShoppingListPage() {
 
       {/* Manual add (edit mode only) */}
       {mode === 'edit' && (
-        <>
-          <div className="flex gap-2">
-            <input
-              value={manualItem}
-              onChange={(e) => setManualItem(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddManual()}
-              placeholder="Add item manually…"
-              className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition-colors"
-            />
-            <Button size="sm" onClick={handleAddManual} disabled={!manualItem.trim()} aria-label="Add">
-              <Plus size={14} />
-            </Button>
-          </div>
-        </>
+        <ManualAddInput value={manualItem} onChange={setManualItem} onAdd={handleAddManual} />
       )}
 
       {/* Unchecked items */}
@@ -484,114 +366,5 @@ export function ShoppingListPage() {
         <UndoToast key={toast.id} message={toast.message} onUndo={handleUndo} onDismiss={clearToast} />
       )}
     </div>
-  );
-}
-
-function ShopItem({
-  item,
-  onToggle,
-}: {
-  item: ShoppingItem;
-  onToggle: () => void;
-}) {
-  const [sourcesOpen, setSourcesOpen] = useState(false);
-  const hasSources = (item.mealSources?.length ?? 0) > 0;
-
-  return (
-    <>
-      {sourcesOpen && hasSources && (
-        <MealSourcesModal
-          sources={item.mealSources!}
-          onClose={() => setSourcesOpen(false)}
-        />
-      )}
-      <div
-        className={[
-          'flex items-center gap-2 px-3 py-2.5 rounded-xl border transition-all duration-150',
-          item.checked
-            ? 'bg-slate-50 border-slate-100 opacity-60'
-            : 'bg-white border-slate-100 hover:border-amber-300',
-        ].join(' ')}
-      >
-        <button
-          onClick={onToggle}
-          className="flex items-center gap-3 flex-1 text-left active:scale-[0.98] min-w-0"
-        >
-          <div
-            className={[
-              'w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all',
-              item.checked ? 'bg-amber-500 border-amber-500' : 'border-slate-300',
-            ].join(' ')}
-          >
-            {item.checked && <Check size={10} className="text-white" />}
-          </div>
-          <span
-            className={[
-              'text-sm flex-1 text-left',
-              item.checked ? 'line-through text-slate-400' : 'text-slate-700',
-            ].join(' ')}
-          >
-            {item.name}
-          </span>
-        </button>
-        {hasSources && (
-          <button
-            onClick={() => setSourcesOpen(true)}
-            className="shrink-0 w-6 h-6 flex items-center justify-center rounded-full text-slate-300 hover:text-amber-500 hover:bg-amber-50 transition-colors"
-            aria-label="View meal sources"
-          >
-            <UtensilsCrossed size={12} />
-          </button>
-        )}
-      </div>
-    </>
-  );
-}
-
-function MealSourcesModal({
-  sources,
-  onClose,
-}: {
-  sources: MealSource[];
-  onClose: () => void;
-}) {
-  return (
-    <ModalPortal>
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
-        onClick={onClose}
-      >
-        <div
-          className="bg-white rounded-2xl p-5 shadow-xl w-full max-w-xs flex flex-col gap-4 animate-slide-up"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-slate-800">Used in meals</p>
-            <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
-              <X size={16} />
-            </button>
-          </div>
-          <div className="flex flex-col gap-1">
-            {sources.map((src, i) => (
-              <div
-                key={i}
-                className="flex items-center justify-between gap-3 py-2.5 border-b border-slate-50 last:border-0"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center shrink-0">
-                    <UtensilsCrossed size={13} className="text-amber-500" />
-                  </div>
-                  <span className="text-sm text-slate-700 truncate">{src.recipeTitle}</span>
-                </div>
-                <span className="text-xs text-slate-400 shrink-0 font-medium">
-                  {src.scaledQuantity > 0 ? formatQuantity(src.scaledQuantity) : ''}
-                  {src.unit ? ` ${src.unit}` : ''}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </ModalPortal>
   );
 }

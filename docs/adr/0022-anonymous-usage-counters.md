@@ -1,4 +1,4 @@
-# 0019. Count feature use anonymously through `/api/track`, dropping events while offline
+# 0022. Count feature use anonymously through `/api/track`, dropping events while offline
 
 - **Status:** Accepted
 - **Date:** 2026-11-11

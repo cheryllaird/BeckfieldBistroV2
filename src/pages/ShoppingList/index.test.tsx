@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShoppingListPage } from './index';
 import { useStore } from '../../store';
@@ -91,5 +91,111 @@ describe('ShoppingListPage — item sheet in edit mode', () => {
 
     expect(itemById('milk')).toBeUndefined();
     expect(screen.getByRole('status')).toHaveTextContent('Removed milk');
+  });
+});
+
+describe('ShoppingListPage — empty state and manual add', () => {
+  it('shows the Immediate empty state with Generate and adds a typed item to that list', async () => {
+    useStore.setState({ shoppingItems: [] });
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.getByText('Your Immediate list is empty')).toBeInTheDocument();
+    expect(screen.getByText('Generate from your meal plan or add items manually')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Generate from plan/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+
+    await user.type(screen.getByPlaceholderText('Add item manually…'), '  eggs  {Enter}');
+
+    expect(useStore.getState().shoppingItems).toEqual([
+      expect.objectContaining({ name: 'eggs', listType: 'immediate', checked: false, manual: true }),
+    ]);
+    expect(screen.queryByText('Your Immediate list is empty')).not.toBeInTheDocument();
+  });
+
+  it('shows the Stock up empty state without Generate', async () => {
+    useStore.setState({ shoppingItems: [] });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole('button', { name: 'Stock up' }));
+
+    expect(screen.getByText('Your Stock up list is empty')).toBeInTheDocument();
+    expect(screen.getByText('Add items you want to keep topped up')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Generate from plan/ })).not.toBeInTheDocument();
+  });
+
+  it('adds a manual item from edit mode with the Add button and clears the input', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: /Edit$/ }));
+
+    const input = screen.getByPlaceholderText('Add item manually…');
+    await user.type(input, 'bread');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(useStore.getState().shoppingItems[0]).toMatchObject({
+      name: 'bread',
+      listType: 'immediate',
+      manual: true,
+    });
+    expect(input).toHaveValue('');
+  });
+});
+
+describe('ShoppingListPage — header', () => {
+  it('shows Undo only after a change and undoes the last tick', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /milk/ }));
+    expect(itemById('milk')?.checked).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(itemById('milk')?.checked).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  it('switches between Shop and Edit modes', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.queryByRole('button', { name: 'Edit milk' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Edit$/ }));
+    expect(screen.getByRole('button', { name: 'Edit milk' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Shop$/ }));
+    expect(screen.queryByRole('button', { name: 'Edit milk' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /milk/ })).toBeInTheDocument();
+  });
+
+  it('links to the store cupboard', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/shopping']}>
+        <Routes>
+          <Route path="/shopping" element={<ShoppingListPage />} />
+          <Route path="/pantry" element={<p>Pantry page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /View store cupboard/ }));
+    expect(screen.getByText('Pantry page')).toBeInTheDocument();
+  });
+
+  it('switches between the Immediate and Stock up lists', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.getByRole('button', { name: /milk/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /salt/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Stock up' }));
+    expect(screen.getByRole('button', { name: /salt/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /milk/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Immediate' }));
+    expect(screen.getByRole('button', { name: /milk/ })).toBeInTheDocument();
   });
 });

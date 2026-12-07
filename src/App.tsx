@@ -83,7 +83,7 @@ function AuthenticatedApp() {
     const unsubAuth = onAuthStateChanged(auth!, (firebaseUser) => {
       if (firebaseUser) {
         signIn(firebaseUser);
-        // Anonymous installed-app vs browser count, once per session (ADR 0019).
+        // Anonymous installed-app vs browser count, once per session (ADR 0022).
         trackDisplayModeOnce();
       } else if (useStore.getState().isAuthenticated) {
         // We rendered against a persisted session (see resubscribe() above),

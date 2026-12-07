@@ -26,6 +26,63 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('tip prompt', () => {
+  const addMany = async (n: number, from = 0) => {
+    for (let i = from; i < from + n; i++) await useStore.getState().addRecipe(makeRecipe({ id: `r${i}` }));
+  };
+
+  it('shows the thank-you note on the 5th saved recipe, once', async () => {
+    signedIn();
+    await addMany(4);
+    expect(useStore.getState().tipPromptMilestone).toBeNull();
+
+    await addMany(1, 4);
+    expect(useStore.getState().tipPromptMilestone).toBe(5);
+    expect(useStore.getState().tipPromptShown).toBe(true);
+
+    useStore.getState().dismissTipPrompt();
+    await addMany(5, 5);
+    expect(useStore.getState().recipes).toHaveLength(10);
+    expect(useStore.getState().tipPromptMilestone).toBeNull();
+  });
+
+  it('shows on the 10th for someone who already had more than 5', async () => {
+    signedIn();
+    useStore.setState({ recipes: Array.from({ length: 7 }, (_, i) => makeRecipe({ id: `old${i}`, userId: 'user-1' })) });
+    await addMany(2);
+    expect(useStore.getState().tipPromptMilestone).toBeNull();
+    await addMany(1, 2);
+    expect(useStore.getState().tipPromptMilestone).toBe(10);
+  });
+
+  it("counts only the user's own recipes, not other bistro members'", async () => {
+    signedIn();
+    useStore.setState({ recipes: Array.from({ length: 4 }, (_, i) => makeRecipe({ id: `ann${i}`, userId: 'ann' })) });
+    await addMany(1);
+    expect(useStore.getState().tipPromptMilestone).toBeNull();
+  });
+
+  it('opens and closes the donation panel, and closes it on sign-out', async () => {
+    signedIn();
+    useStore.getState().openSupportPanel();
+    expect(useStore.getState().supportPanelOpen).toBe(true);
+    useStore.getState().closeSupportPanel();
+    expect(useStore.getState().supportPanelOpen).toBe(false);
+
+    useStore.getState().openSupportPanel();
+    await useStore.getState().signOut();
+    expect(useStore.getState().supportPanelOpen).toBe(false);
+  });
+
+  it('remembers on this device that it was shown, and clears the note on sign-out', async () => {
+    signedIn();
+    await addMany(5);
+    await useStore.getState().signOut();
+    expect(useStore.getState().tipPromptMilestone).toBeNull();
+    expect(useStore.getState().tipPromptShown).toBe(true);
+  });
+});
+
 describe('recipes', () => {
   it('adds a recipe owned by the signed-in user, records its source and saves it', async () => {
     signedIn();
@@ -316,5 +373,64 @@ describe('setPantryItemStock', () => {
     signedIn();
     useStore.getState().setPantryItemStock('nope', false);
     expect(firestore.savePantryItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('writes lost to an SDK crash (#242)', () => {
+  type Callbacks = {
+    onMealEntries: (e: unknown[]) => void;
+    onPantryItems: (p: unknown[]) => void;
+  };
+  const launch = () => {
+    signedIn();
+    useStore.getState().resubscribe();
+    return vi.mocked(firestore.subscribeToUserData).mock.calls.at(-1)![2] as unknown as Callbacks;
+  };
+  const meal = (id: string) => ({ id, date: '2026-11-21', type: 'custom' as const, servings: 2, updatedAt: NOW });
+
+  afterEach(async () => {
+    await useStore.getState().signOut();
+    localStorage.clear();
+  });
+
+  it('replays unsent writes before the first snapshot can arrive', () => {
+    launch();
+    expect(firestore.replayUnsentWrites).toHaveBeenCalledWith('user-1', 'user-1');
+    expect(vi.mocked(firestore.replayUnsentWrites).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(firestore.subscribeToUserData).mock.invocationCallOrder[0],
+    );
+  });
+
+  it('keeps a replayed add, drops a replayed delete, and still honours deletes from other devices', () => {
+    // m1: added after the crash (replayed, so the snapshot includes it as pending).
+    // m2: deleted after the crash (replayed delete, so the snapshot omits it).
+    // m3: deleted on another device; nothing replays it.
+    useStore.setState({ mealEntries: [meal('m1'), meal('m3'), meal('m4')] });
+    const callbacks = launch();
+
+    callbacks.onMealEntries([meal('m1'), meal('m4')]);
+
+    expect(useStore.getState().mealEntries.map((e) => e.id)).toEqual(['m1', 'm4']);
+  });
+
+  it('applies the same rules to pantry items', () => {
+    useStore.setState({ pantryItems: [makePantryItem({ id: 'p1' }), makePantryItem({ id: 'p3' })] });
+    const callbacks = launch();
+
+    callbacks.onPantryItems([makePantryItem({ id: 'p1' })]);
+
+    expect(useStore.getState().pantryItems.map((p) => p.id)).toEqual(['p1']);
+  });
+
+  it('clears the outbox on sign-out', async () => {
+    const { recordUnsentWrite, readUnsentWrites } = await vi.importActual<typeof import('../lib/unsentWrites')>(
+      '../lib/unsentWrites',
+    );
+    signedIn();
+    recordUnsentWrite({ uid: 'user-1', bistroId: 'user-1', collection: 'mealEntries', id: 'm1', kind: 'delete' });
+
+    await useStore.getState().signOut();
+
+    expect(readUnsentWrites()).toEqual([]);
   });
 });

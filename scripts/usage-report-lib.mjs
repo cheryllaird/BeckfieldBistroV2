@@ -66,7 +66,7 @@ function extractionFigures({ lifetime, daily }, now) {
   };
 }
 
-// Anonymous feature-use counters from /api/track (ADR 0019): analytics/usage
+// Anonymous feature-use counters from /api/track (ADR 0022): analytics/usage
 // (lifetime) and analytics/usage-YYYY-MM-DD (daily), each `counts.<event>.<value>`.
 // Aggregate across all users, so no suppression. Imports that were started but
 // neither saved nor abandoned were left by closing the app, or not counted

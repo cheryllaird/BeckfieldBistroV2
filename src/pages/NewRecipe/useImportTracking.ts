@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { track, type ImportMethod } from '../../lib/usage';
 
 /**
- * Anonymous import funnel counts for New Recipe (ADR 0019). An import starts
+ * Anonymous import funnel counts for New Recipe (ADR 0022). An import starts
  * with its method's first action (Extract tapped, a photo confirmed, or the
  * manual form opened without an extraction). Starting a different method
  * abandons the current import, so per method started = saved + abandoned,

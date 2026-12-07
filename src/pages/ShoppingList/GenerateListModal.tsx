@@ -80,7 +80,7 @@ export function GenerateListModal({ onClose }: Props) {
       (i) => (i.listType ?? 'immediate') === 'stock-up'
     );
     setShoppingItems([...items, ...stockUp]);
-    // Anonymous count of how many items the store cupboard kept off (ADR 0019).
+    // Anonymous count of how many items the store cupboard kept off (ADR 0022).
     const cupboardSkips = [...skipped.keys()].filter((key) => leftOff.has(key)).length;
     void track({ event: 'pantry_skip', value: pantrySkipBucket(cupboardSkips) });
     onClose();

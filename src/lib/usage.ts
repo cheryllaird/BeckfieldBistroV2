@@ -2,7 +2,7 @@ import { auth } from './firebase';
 import { authedFetch } from './apiClient';
 import { getNetworkStatus } from './networkStatus';
 
-// Anonymous usage counters (ADR 0019). Each call sends one allow-listed event
+// Anonymous usage counters (ADR 0022). Each call sends one allow-listed event
 // and value to /api/track, which adds one to an aggregate counter. Nothing
 // identifies the user in the body, and nothing is stored on the device: an
 // event that can't be sent right now (offline, signed out, a failed request)
