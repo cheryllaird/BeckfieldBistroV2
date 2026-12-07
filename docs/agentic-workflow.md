@@ -68,7 +68,7 @@ labelled `agent:nightly`, and never merges. If there's nothing worth doing, it d
 |---|---|---|---|
 | PR sweep | `pr-sweep` | 00:47 daily | Merges `main` into up to 5 conflicted or mechanically broken `claude/*` PRs and pushes; flags the rest `status:needs-attention`. Opens no PR |
 | Nightly docs | `nightly-docs` | 01:47 daily | Checks the last day's merges against the docs, ADR index and `AGENTS.md`; fixes drift in a docs-only PR |
-| Nightly cleanup | `nightly-cleanup` | 02:47 daily | Picks one small, behaviour-preserving cleanup from the `knip` report or legacy/TODO markers |
+| Nightly cleanup | `nightly-cleanup` | 02:47 daily | Picks one small, behaviour-preserving cleanup from the `knip` report or legacy/TODO markers, or opens no PR when nothing qualifies |
 | Friction triage | `friction-triage` | Mondays 07:47 | Fixes cheap open friction entries; files issues for the rest |
 | Build ready issues | `build-ready` | 03:47 daily | Builds up to 3 `status:ready` issues, one PR each (not labelled `agent:nightly`) |
 
