@@ -46,6 +46,19 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Friction:** `build-ready` says to branch `claude/<issue>-<slug>`, but the cloud session may push only to its assigned `ccr-…` branch. Had to pick one; used the session branch, so the PR's branch name doesn't follow the skill.
 - **Suggested fix:** in `build-ready` and `ship-feature`, say "use the session's assigned branch when one is given, otherwise `claude/<issue>-<slug>`".
 
+### 2026-12-04: Unmerged nightly cleanup PRs narrow what the next run can safely touch
+- **Status:** open
+- **Who:** agent (nightly-cleanup)
+- **Task:** nightly cleanup; split the OCR fallback parser out of `api/_utils/recipeParsers.ts`
+- **Friction:** five `agent:nightly` PRs were open (#265, #267-#270), and open feature PRs #251
+  and #226 both edit `src/pages/NewRecipe/index.tsx`, while #264 and #220 edit
+  `src/store/index.ts` and `src/lib/firestore.ts`. So the largest files were all off the table,
+  and checking each candidate against every open PR's file list took most of the run. knip
+  still lists only the three human-only items (`@tesseract.js-data/eng`, `initFirebaseAdmin`,
+  `CacheEntry` in #265).
+- **Suggested fix:** review or close the queued nightly PRs, or have `nightly-cleanup` skip the
+  run (no PR) when three or more `agent:nightly` cleanup PRs are already open.
+
 ### 2026-11-29: Merged ADRs keep saying "Proposed"
 - **Status:** fixed in this PR (template now defaults to `Accepted` and says `Proposed` is never merged; `write-adr` says the same)
 - **Who:** agent (nightly-docs)
