@@ -10,7 +10,7 @@ import { getNetworkStatus } from './networkStatus';
 //
 // Keep these unions in step with TRACK_EVENTS in api/_utils/trackRules.ts.
 
-export type ImportMethod = 'url' | 'text' | 'photo' | 'manual';
+export type ImportMethod = 'url' | 'photo' | 'text' | 'manual';
 export type PantrySkipBucket = '0' | '1' | '2-3' | '4-6' | '7+';
 export type DisplayMode = 'standalone' | 'browser';
 

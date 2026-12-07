@@ -6,9 +6,9 @@
 
 /** Each event and the only values it may carry. */
 export const TRACK_EVENTS = {
-  import_started: ['url', 'text', 'photo', 'manual'],
-  import_saved: ['url', 'text', 'photo', 'manual'],
-  import_abandoned: ['url', 'text', 'photo', 'manual'],
+  import_started: ['url', 'photo', 'text', 'manual'],
+  import_saved: ['url', 'photo', 'text', 'manual'],
+  import_abandoned: ['url', 'photo', 'text', 'manual'],
   pantry_skip: ['0', '1', '2-3', '4-6', '7+'],
   display_mode: ['standalone', 'browser'],
 } as const;

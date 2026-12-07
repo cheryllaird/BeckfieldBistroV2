@@ -20,7 +20,7 @@ counters there with `FieldValue.increment`.
 - **Contract:** `POST /api/track` (`api/track.ts`) with body `{ event, value }` and nothing else.
   It authenticates with `getUser` (401), accepts only the allow-list in `api/_utils/trackRules.ts`
   (400 for anything else, including extra keys), answers 405 for other methods and 204 otherwise.
-  Events: `import_started` / `import_saved` / `import_abandoned` (`url`, `text`, `photo`, `manual`; `text` added by ADR 0021's pasted-text input),
+  Events: `import_started` / `import_saved` / `import_abandoned` (`url`, `photo`, `text`, `manual`),
   `pantry_skip` (`0`, `1`, `2-3`, `4-6`, `7+` items kept off by the store cupboard on Generate
   List) and `display_mode` (`standalone`, `browser`, once per page load after sign-in).
 - **Storage:** each event adds one to `counts.<event>.<value>` and `total` in `analytics/usage` and

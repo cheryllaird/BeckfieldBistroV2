@@ -107,11 +107,7 @@ describe('NewRecipePage Paste text tab', () => {
     const saved = addRecipe.mock.calls[0][0];
     expect(saved.importMeta).toMatchObject({ method: 'text', extractionMethod: 'text+gemini' });
     expect(saved.sourceUrl).toBe('https://recipes.example.com/soup');
-    // The anonymous import funnel counts it as a pasted-text import.
-    expect(track.mock.calls.map(([e]) => `${e.event}:${e.value}`)).toEqual([
-      'import_started:text',
-      'import_saved:text',
-    ]);
+    expect(track.mock.calls.map(([e]) => `${e.event}:${e.value}`)).toEqual(['import_started:text', 'import_saved:text']);
   });
 
   it('keeps its error on the Paste text tab', async () => {
