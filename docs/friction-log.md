@@ -29,6 +29,13 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-07: build-ready branch name clashes with the cloud session's assigned branch
+- **Status:** open
+- **Who:** agent (build-ready / ship-feature, cloud session)
+- **Task:** fixing #275 (photo import time budget)
+- **Friction:** `build-ready` says to branch `claude/<issue>-<slug>`, but the cloud session may push only to its assigned `ccr-…` branch. Had to pick one; used the session branch, so the PR's branch name doesn't follow the skill.
+- **Suggested fix:** in `build-ready` and `ship-feature`, say "use the session's assigned branch when one is given, otherwise `claude/<issue>-<slug>`".
+
 ### 2026-11-29: Merged ADRs keep saying "Proposed"
 - **Status:** open
 - **Who:** agent (nightly-docs)
