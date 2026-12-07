@@ -51,7 +51,8 @@ before changing an area; don't silently contradict one — supersede it with a n
 ### Code
 - React 19 function components, strict TypeScript, no `any`.
 - Tailwind v4 classes only (tokens in `src/index.css` `@theme`); no inline styles unless dynamic.
-- Keep components under ~200 lines; extract sub-components.
+- Keep new or changed components under ~200 lines; extract sub-components. This is a guide
+  for code you're writing, not a reason on its own to refactor existing files.
 - **Never call Firebase from components.** Go through store actions / `src/lib/`.
 - Handle loading and error states explicitly. Assume the network may be absent.
 - Lazy-load routes and heavy components; avoid large new dependencies.

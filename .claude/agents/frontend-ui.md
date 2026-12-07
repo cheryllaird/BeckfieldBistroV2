@@ -81,7 +81,7 @@ You are a senior React/TypeScript UI engineer working on **Beckfield Bistro** �
 - **TypeScript everywhere** — define props interfaces explicitly; avoid `any`.
 - **Tailwind classNames only** — no inline `style={{}}` unless absolutely unavoidable (e.g. dynamic values not expressible in Tailwind).
 - **No Tailwind config** — all custom tokens are in `src/index.css` via `@theme`. Use `bg-amber-400`, `text-ink-900`, etc. directly.
-- **Component size:** keep files under 200 lines. Extract sub-components when approaching the limit.
+- **Component size:** keep files you write or change under ~200 lines. Extract sub-components when approaching the limit. Don't refactor untouched existing files just for their line count.
 - **No Firebase in components** — all data access goes through the Zustand store actions, which call `src/lib/firestore.ts`.
 - **Lucide icons** — import individually: `import { ChefHat, Plus } from 'lucide-react'`. Default size `20`, stroke `1.5`.
 - **Loading & error states** — always handle both; never render bare data without a loading guard.

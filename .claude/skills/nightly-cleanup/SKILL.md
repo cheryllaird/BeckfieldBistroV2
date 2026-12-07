@@ -17,7 +17,9 @@ npm run knip
 ```
 Also grep for `TODO|FIXME|HACK|deprecated|legacy` in `src/` and `api/`. Check open PRs labelled
 `agent:nightly` and don't duplicate one still open. Check `docs/friction-log.md` for open
-entries that point at confusing code.
+entries that point at confusing code. For a split candidate, see whether a cleanup PR already
+split it recently:
+`git log origin/main --since='4 weeks ago' --oneline --grep='chore(cleanup)' -- <file>`.
 
 ## 2. Choose one candidate, in this order of preference
 1. Unused exports/types or unused files reported by knip. Confirm with a repo-wide search
@@ -26,8 +28,17 @@ entries that point at confusing code.
    rely on them. `package.json` edits need approval, so if you can't edit it, report it in a
    friction entry instead.
 3. Stale TODOs: done, obsolete, or small enough to do.
-4. Splitting an oversized module (e.g. `src/store/index.ts`) into slices *without changing
-   behaviour*, only if tests cover it well.
+4. Splitting a module into smaller files *without changing behaviour*, only when **all** of
+   these hold:
+   - an open entry in `docs/friction-log.md` names that file as hard to work with. Line count
+     alone is never a reason: the ~200-line guide in `AGENTS.md` is for new or changed code,
+     not a reason to refactor existing files;
+   - no cleanup PR has split that file in the last 4 weeks;
+   - no other split PR (open, labelled `agent:nightly`) is waiting for review;
+   - tests cover what you move well.
+
+If no candidate qualifies, stop: open no PR and add no friction entry. A quiet night is the
+expected result once the easy cleanups are done, not a failure.
 
 ## 3. Off limits
 Leave alone; report in the PR body or a friction entry instead:
