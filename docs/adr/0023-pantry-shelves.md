@@ -1,4 +1,4 @@
-# 0018. Group Pantry items by a derived shelf
+# 0023. Group Pantry items by a derived shelf
 
 - **Status:** Accepted
 - **Date:** 2026-11-05

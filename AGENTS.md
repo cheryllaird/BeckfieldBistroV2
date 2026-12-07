@@ -35,7 +35,7 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 | Types | `src/types/index.ts` | Shared domain types |
 | API (server) | `api/*.ts` | Vercel functions; the only place secrets exist |
 | API helpers | `api/_utils/` | `auth.ts`, `safeFetch.ts`, `crypto.ts`, `*Rules.ts`, `accountDeletion.ts`, `pendingExpiry.ts`, parsers, OCR |
-| Scripts | `scripts/` | CI helpers and one-off admin scripts (admin ones dry-run by default and are run by a human) |
+| Scripts | `scripts/` | CI helpers, one-off admin scripts (admin ones dry-run by default and are run by a human), and the OCR-only eval (`npm run eval:ocr`, `scripts/ocr-eval/`) |
 | Security rules | `firestore.rules` | The real access boundary for client data |
 | Tests | `*.test.ts(x)` beside the code | Factories in `src/test/factories.ts`, mocks in `src/lib/__mocks__/` |
 
@@ -95,7 +95,7 @@ sunset condition first.
 ## Agent toolkit
 
 - Skills (`.claude/skills/`): `ship-feature`, `write-adr`, `log-friction`, `nightly-docs`,
-  `nightly-cleanup`, `friction-triage`, `steward`, `scope-issue`, `build-ready`.
+  `nightly-cleanup`, `friction-triage`, `steward`, `pr-sweep`, `scope-issue`, `build-ready`.
 - Subagents (`.claude/agents/`): `frontend-ui`, `security-reviewer`, `test-writer`;
   for `scope-issue`: `tech-scoper`, `scope-critic`, `bug-investigator`.
 - Backlog: issues labelled `status:todo` → `status:ready` (owner only) → `status:in-progress`

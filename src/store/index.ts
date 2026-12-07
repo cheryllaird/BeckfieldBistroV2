@@ -5,9 +5,11 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { idbStorage } from '../lib/idbStorage';
 import { LEGAL } from '../lib/legal';
+import { shouldShowTipPrompt } from '../lib/tips';
 import { clearFirestoreCache, deleteAccountOnServer } from '../lib/account';
 import {
   subscribeToUserData,
+  replayUnsentWrites,
   saveRecipe,
   deleteRecipeDoc,
   saveMealEntry,
@@ -62,6 +64,14 @@ import {
   reconcileShoppingSnapshot,
 } from '../lib/shoppingSync';
 import { categoryKey, defaultCategory, defaultShelf } from '../lib/ingredients';
+import { clearUnsentWrites } from '../lib/unsentWrites';
+import {
+  byUpdatedAt,
+  byUpdatedAtISO,
+  pantryContentEqual,
+  reconcileByRecency,
+  stampChanged,
+} from './recency';
 import type {
   Recipe,
   MealEntry,
@@ -112,6 +122,15 @@ interface Store extends AppState {
   migration: MigrationState | null;
   // Name of a bistro the user was just removed from while viewing it.
   removedFromBistro: string | null;
+  // Ko-fi thank-you note (lib/tips.ts). Shown is per device and persisted so
+  // the note appears once; the milestone is set only while the note is up.
+  tipPromptShown: boolean;
+  tipPromptMilestone: number | null;
+  dismissTipPrompt: () => void;
+  // The in-app Ko-fi donation panel (components/SupportPanelModal). Session only.
+  supportPanelOpen: boolean;
+  openSupportPanel: () => void;
+  closeSupportPanel: () => void;
 
   // Recipe actions
   addRecipe: (recipe: Omit<Recipe, 'userId'>) => Promise<void>;
@@ -205,85 +224,6 @@ function clearPendingEmptyTimers() {
   _pendingEmptyTimers.clear();
 }
 
-// Reconciles an incoming Firestore snapshot with the current local copy of a
-// collection, resolving per-item conflicts by recency (`updatedAt`). This is the
-// fix for "I changed something, reopened, and the change was gone": the realtime
-// listener used to replace local state wholesale, so a stale snapshot — e.g. the
-// server hadn't yet received an edit made while the mobile connection was dormant
-// — would clobber the correct local state and then re-persist the stale data
-// over it.
-//
-// Used for recipes, meal entries and pantry items. The shopping list — the
-// collection two devices actually edit concurrently — uses the stronger
-// field-level merge in lib/shoppingSync.ts instead.
-//
-// Rules:
-//  • An item present on both sides keeps whichever copy has the newer
-//    `updatedAt`. A locally-newer item (an unsynced edit) wins and is collected
-//    in `toResend` so it gets pushed back to the server and both sides converge.
-//  • Items only in the snapshot are taken as-is (created/edited on another
-//    device, or confirmed by the server).
-//  • Items only in the local copy are dropped — matching the previous
-//    replace-everything behaviour, so an item deleted on another device stays
-//    deleted rather than resurrecting. Genuinely unsynced local additions are
-//    still present in the snapshot because Firestore's persistent cache replays
-//    pending writes, so they are not lost here.
-//
-// `updatedAt` is compared as a number with missing treated as 0, so a stamped
-// local edit always beats an older un-stamped server copy.
-function reconcileByRecency<T extends { id: string }>(
-  incoming: T[],
-  local: T[],
-  timeOf: (item: T) => number,
-): { merged: T[]; toResend: T[] } {
-  const localById = new Map(local.map((i) => [i.id, i]));
-  const toResend: T[] = [];
-  const merged = incoming.map((inc) => {
-    const loc = localById.get(inc.id);
-    if (loc && timeOf(loc) > timeOf(inc)) {
-      toResend.push(loc);
-      return loc;
-    }
-    return inc;
-  });
-  return { merged, toResend };
-}
-
-// Time accessors for reconcileByRecency. Most collections stamp a numeric epoch
-// in `updatedAt`; recipes carry an ISO-8601 `updatedAt` string (set on every
-// save), so parse it. Missing/unparseable stamps sort oldest (0).
-const byUpdatedAt = (i: { updatedAt?: number }) => i.updatedAt ?? 0;
-const byUpdatedAtISO = (r: Recipe) => {
-  const t = Date.parse(r.updatedAt);
-  return Number.isNaN(t) ? 0 : t;
-};
-
-// Stamps `updatedAt` on items whose synced content actually changed, so the
-// recency-based reconcile above can tell a real edit from an untouched item.
-// `contentEqual` defines what counts as a change for the collection; pure
-// reordering is deliberately excluded by its callers, because order is carried
-// by the `order` field and a snapshot that only differs in order ties on
-// `updatedAt`, so the incoming (server) ordering is taken.
-function stampChanged<T extends { id: string; updatedAt?: number }>(
-  prev: T[],
-  next: T[],
-  now: number,
-  contentEqual: (a: T, b: T) => boolean,
-): T[] {
-  const prevById = new Map(prev.map((i) => [i.id, i]));
-  return next.map((item) => {
-    const before = prevById.get(item.id);
-    if (before && contentEqual(before, item)) return item;
-    return { ...item, updatedAt: now };
-  });
-}
-
-const pantryContentEqual = (a: PantryItem, b: PantryItem) =>
-  a.name === b.name &&
-  a.normalizedName === b.normalizedName &&
-  a.category === b.category &&
-  (a.inStock !== false) === (b.inStock !== false);
-
 // Tombstone docs already hard-deleted this session, so each is only purged
 // once no matter how many snapshots report it. Cleared on sign-in/out.
 const _purgedTombstoneIds = new Set<string>();
@@ -360,6 +300,9 @@ type SetState = (partial: Partial<Store>) => void;
 // Attaches realtime Firestore listeners for one bistro's data, keeping the
 // store live-synced with edits made on every device and by every member.
 function attachDataListeners(bistroId: string, ownUid: string, set: SetState, get: () => Store) {
+  // Writes refused by a crashed SDK before the last recovery reload go first,
+  // so the first snapshot includes them and the reconcile below keeps them.
+  replayUnsentWrites(bistroId, ownUid);
   _unsubscribeUserData = subscribeToUserData(bistroId, ownUid, {
     onRecipes: (recipes) => {
       applyCollectionSnapshot('recipes', recipes, get().recipes.length, () => {
@@ -713,6 +656,9 @@ export const useStore = create<Store>()(
       pendingInvites: [],
       migration: null,
       removedFromBistro: null,
+      tipPromptShown: false,
+      tipPromptMilestone: null,
+      supportPanelOpen: false,
 
       addRecipe: async (recipe) => {
         // userId records who added it; the bistro it lives in is the scope.
@@ -725,11 +671,21 @@ export const useStore = create<Store>()(
             ? s.knownSources
             : [...s.knownSources, recipeWithUser.source],
         }));
+        // Marked shown as soon as it's triggered, so it never comes back even if
+        // the user leaves before dismissing it.
+        const ownCount = uid ? get().recipes.filter((r) => r.userId === uid).length : 0;
+        if (shouldShowTipPrompt(ownCount, get().tipPromptShown)) {
+          set({ tipPromptShown: true, tipPromptMilestone: ownCount });
+        }
         if (scope) {
           await saveRecipe(scope, recipeWithUser);
           saveKnownSources(scope, get().knownSources);
         }
       },
+
+      dismissTipPrompt: () => set({ tipPromptMilestone: null }),
+      openSupportPanel: () => set({ supportPanelOpen: true }),
+      closeSupportPanel: () => set({ supportPanelOpen: false }),
 
       updateRecipe: async (recipe) => {
         const sourceIsNew = !get().knownSources.includes(recipe.source);
@@ -954,6 +910,7 @@ export const useStore = create<Store>()(
         // Tear down listeners before clearing state so no orphaned callbacks fire
         detachDataListeners();
         detachSessionListeners();
+        clearUnsentWrites();
         const { user, bistros } = get();
         if (user) {
           for (const id of Object.keys(bistros)) clearScopeCache(user.uid, id).catch(() => {});
@@ -973,6 +930,8 @@ export const useStore = create<Store>()(
           pendingInvites: [],
           migration: null,
           removedFromBistro: null,
+          tipPromptMilestone: null,
+          supportPanelOpen: false,
         });
       },
 
@@ -1220,6 +1179,7 @@ export const useStore = create<Store>()(
         defaultBistroId: s.defaultBistroId,
         bistroMigrated: s.bistroMigrated,
         bistros: s.bistros,
+        tipPromptShown: s.tipPromptShown,
       }),
     },
   ),
