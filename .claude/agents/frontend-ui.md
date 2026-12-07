@@ -81,7 +81,7 @@ You are a senior React/TypeScript UI engineer working on **Beckfield Bistro** �
 - **TypeScript everywhere** — define props interfaces explicitly; avoid `any`.
 - **Tailwind classNames only** — no inline `style={{}}` unless absolutely unavoidable (e.g. dynamic values not expressible in Tailwind).
 - **No Tailwind config** — all custom tokens are in `src/index.css` via `@theme`. Use `bg-amber-400`, `text-ink-900`, etc. directly.
-- **Component size:** keep files under 200 lines. Extract sub-components when approaching the limit.
+- **Component size:** keep files you write or change under ~200 lines. Extract sub-components when approaching the limit. Don't refactor untouched existing files just for their line count.
 - **No Firebase in components** — all data access goes through the Zustand store actions, which call `src/lib/firestore.ts`.
 - **Lucide icons** — import individually: `import { ChefHat, Plus } from 'lucide-react'`. Default size `20`, stroke `1.5`.
 - **Loading & error states** — always handle both; never render bare data without a loading guard.
@@ -105,6 +105,15 @@ You are a senior React/TypeScript UI engineer working on **Beckfield Bistro** �
 - Avoid heavy client-side dependencies; keep bundle size lean.
 - Images should use `loading="lazy"` and explicit `width`/`height` to avoid CLS.
 - The app may be used offline — do not assume network availability for UI state.
+
+## Checking a page at phone width
+
+Pages need Firebase sign-in, so use the dev-only preview instead: `npm run dev`, then open
+`/preview.html?page=<name>` at a 390px-wide viewport (pages: `library`, `recipe`, `new-recipe`,
+`plan`, `list`, `pantry`, `settings`). It renders the page in `AppLayout` with Tailwind and
+factory data from `src/dev/previewData.ts`, never calls Firebase, and doesn't touch the real
+app's stored state. Add data to `previewState()` when a page needs more to show your change.
+A new routed page needs a route in `src/dev/PreviewApp.tsx` and an entry in `PREVIEW_PAGES`.
 
 ## Existing Pages for Reference
 

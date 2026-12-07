@@ -5,6 +5,7 @@ import {
   persistentLocalCache,
   persistentSingleTabManager,
 } from 'firebase/firestore';
+import { isDevPreview } from './devPreview';
 
 const firebaseConfig = {
   apiKey:            import.meta.env.VITE_FIREBASE_API_KEY,
@@ -23,8 +24,9 @@ export const firebaseConfigured =
   !!firebaseConfig.appId;
 
 // Initialise Firebase only when config is present — avoids a module-level
-// crash (auth/invalid-api-key) when .env.local hasn't been created yet.
-const app = firebaseConfigured ? initializeApp(firebaseConfig) : null;
+// crash (auth/invalid-api-key) when .env.local hasn't been created yet. Never
+// on the dev-only page preview, which must not reach Firebase.
+const app = firebaseConfigured && !isDevPreview ? initializeApp(firebaseConfig) : null;
 
 export const auth           = app ? getAuth(app) : null;
 export const googleProvider = new GoogleAuthProvider();

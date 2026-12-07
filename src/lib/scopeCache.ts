@@ -1,4 +1,5 @@
 import { idbStorage } from './idbStorage';
+import { createMemoryStorage, isDevPreview } from './devPreview';
 import type { AppState } from '../types';
 
 // Per-bistro offline cache. The persisted Zustand store only holds the bistro
@@ -8,6 +9,9 @@ import type { AppState } from '../types';
 //
 // Keys include the signed-in uid so one account on a shared device can never
 // load another account's parked copy.
+
+// The dev-only page preview keeps its parked copies in memory
+const storage = isDevPreview ? createMemoryStorage() : idbStorage;
 
 export type ScopeData = Pick<
   AppState,
@@ -39,12 +43,12 @@ export function pickScopeData(s: ScopeData): ScopeData {
 }
 
 export async function saveScopeCache(uid: string, bistroId: string, data: ScopeData): Promise<void> {
-  await idbStorage.setItem(key(uid, bistroId), JSON.stringify(data));
+  await storage.setItem(key(uid, bistroId), JSON.stringify(data));
 }
 
 export async function loadScopeCache(uid: string, bistroId: string): Promise<ScopeData> {
   try {
-    const raw = await idbStorage.getItem(key(uid, bistroId));
+    const raw = await storage.getItem(key(uid, bistroId));
     return raw ? { ...EMPTY_SCOPE, ...(JSON.parse(raw as string) as Partial<ScopeData>) } : EMPTY_SCOPE;
   } catch {
     return EMPTY_SCOPE;
@@ -52,5 +56,5 @@ export async function loadScopeCache(uid: string, bistroId: string): Promise<Sco
 }
 
 export async function clearScopeCache(uid: string, bistroId: string): Promise<void> {
-  await idbStorage.removeItem(key(uid, bistroId));
+  await storage.removeItem(key(uid, bistroId));
 }

@@ -17,7 +17,17 @@ npm run typecheck      # app + test tsconfigs
 npm test               # vitest, once
 npm run build          # tsc + vite build
 npm run knip           # dead code / unused deps report (informational)
+npm run dev            # then open /preview.html?page=library (see below)
 ```
+
+**Seeing a page without signing in.** Every page sits behind Firebase sign-in, so to check UI
+at phone width, run `npm run dev` and open `/preview.html?page=<name>` (`library`, `recipe`,
+`new-recipe`, `plan`, `list`, `pantry`, `settings`; no `page` lists them). It renders the page
+inside `AppLayout` with factory data (`src/dev/previewData.ts`). On that page Firebase is never
+initialised and the store, scope cache and unsent-writes outbox live in memory
+(`src/lib/devPreview.ts`), so it makes no Firebase calls and leaves the real app's stored state
+(IndexedDB, localStorage) alone; writes go nowhere. It is dev-only: the
+production build contains no preview entry.
 
 All of lint, typecheck, test and build must pass before you open or update a PR. CI runs the same.
 
@@ -35,6 +45,7 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 | Types | `src/types/index.ts` | Shared domain types |
 | API (server) | `api/*.ts` | Vercel functions; the only place secrets exist |
 | API helpers | `api/_utils/` | `auth.ts`, `safeFetch.ts`, `crypto.ts`, `*Rules.ts`, `accountDeletion.ts`, `pendingExpiry.ts`, parsers, OCR |
+| Dev page preview | `preview.html`, `src/dev/` | Dev-only, no sign-in, no Firebase; see Commands |
 | Scripts | `scripts/` | CI helpers, one-off admin scripts (admin ones dry-run by default and are run by a human), and the OCR-only eval (`npm run eval:ocr`, `scripts/ocr-eval/`) |
 | Security rules | `firestore.rules` | The real access boundary for client data |
 | Tests | `*.test.ts(x)` beside the code | Factories in `src/test/factories.ts`, mocks in `src/lib/__mocks__/` |
@@ -51,7 +62,8 @@ before changing an area; don't silently contradict one — supersede it with a n
 ### Code
 - React 19 function components, strict TypeScript, no `any`.
 - Tailwind v4 classes only (tokens in `src/index.css` `@theme`); no inline styles unless dynamic.
-- Keep components under ~200 lines; extract sub-components.
+- Keep new or changed components under ~200 lines; extract sub-components. This is a guide
+  for code you're writing, not a reason on its own to refactor existing files.
 - **Never call Firebase from components.** Go through store actions / `src/lib/`.
 - Handle loading and error states explicitly. Assume the network may be absent.
 - Lazy-load routes and heavy components; avoid large new dependencies.
