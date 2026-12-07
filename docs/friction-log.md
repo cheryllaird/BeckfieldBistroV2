@@ -210,6 +210,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Seen again:** 2026-11-26, same two items still reported, nothing else in knip's report. Split `MealChip` and its servings/delete modals out of `src/pages/Plan/DayRow.tsx` instead, with characterisation tests first.
 - **Seen again:** 2026-11-27, same two items still reported, nothing else in knip's report. Split the ingredients and method tabs out of `src/pages/RecipeDetail/index.tsx` instead (with new characterisation tests).
 - **Seen again:** 2026-11-29, same two items still reported, nothing else in knip's report. Split the header and list tabs out of `src/pages/ShoppingList/index.tsx` into `ShoppingListHeader.tsx` instead (with new characterisation tests).
+- **Seen again:** 2026-12-06, same two items still reported, nothing else in knip's report (`CacheEntry` is already handled by open PR #265). Five earlier nightly cleanup PRs (#265, #268–#272) are still open and unmerged, so the usual split candidates (store, ShoppingList, RecipeDetail, RecipeForm, recipeParsers) were all taken; moved the servings/delete modals out of `src/pages/Plan/MealChip.tsx` into `MealChipModals.tsx` instead.
 
 ### 2026-11-09: Write-path wake was silently throttled away, and lib/firestore.ts had no tests
 - **Who:** agent (interactive)
