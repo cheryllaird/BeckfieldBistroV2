@@ -20,7 +20,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 import { assessOcrQuality, getOcrEngine, preprocessForOcr, type OcrResult, type PreprocessOptions } from '../api/_utils/ocr.js';
-import { parseRecipeText } from '../api/_utils/recipeParsers.js';
+import { parseRecipeText } from '../api/_utils/recipeTextParser.js';
 import { cacheKey, fromCached, isSafeCachePath, lookup, parseCache, store } from './ocr-eval/cache.js';
 import { editedGroup, parseManifest, type TruthFile } from './ocr-eval/corpus.js';
 import { buildReportJson, renderHtml, renderMarkdown, type PhotoResult } from './ocr-eval/report.js';

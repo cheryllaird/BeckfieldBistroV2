@@ -29,12 +29,35 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-11-29: `src/lib/firebase.ts` has CRLF line endings, unlike the rest of `src/`
+- **Status:** open
+- **Who:** agent (build-ready, #253)
+- **Task:** adding the dev-preview guard to Firebase init (#253)
+- **Friction:** a scripted two-line edit read the file with universal newlines and wrote it back
+  as LF, so the diff showed all 86 lines of an auth-related file as changed. I only caught it
+  from `git diff --stat` and redid the edit keeping CRLF. `git ls-files --eol` shows just two
+  CRLF files: `src/lib/firebase.ts` and `.claude/launch.json`.
+- **Suggested fix:** one small PR that converts both files to LF and adds `* text=auto eol=lf` to
+  `.gitattributes`, so a mismatch like this can't come back.
 ### 2026-12-07: build-ready branch name clashes with the cloud session's assigned branch
 - **Status:** open
 - **Who:** agent (build-ready / ship-feature, cloud session)
 - **Task:** fixing #275 (photo import time budget)
 - **Friction:** `build-ready` says to branch `claude/<issue>-<slug>`, but the cloud session may push only to its assigned `ccr-…` branch. Had to pick one; used the session branch, so the PR's branch name doesn't follow the skill.
 - **Suggested fix:** in `build-ready` and `ship-feature`, say "use the session's assigned branch when one is given, otherwise `claude/<issue>-<slug>`".
+
+### 2026-12-04: Unmerged nightly cleanup PRs narrow what the next run can safely touch
+- **Status:** open
+- **Who:** agent (nightly-cleanup)
+- **Task:** nightly cleanup; split the OCR fallback parser out of `api/_utils/recipeParsers.ts`
+- **Friction:** five `agent:nightly` PRs were open (#265, #267-#270), and open feature PRs #251
+  and #226 both edit `src/pages/NewRecipe/index.tsx`, while #264 and #220 edit
+  `src/store/index.ts` and `src/lib/firestore.ts`. So the largest files were all off the table,
+  and checking each candidate against every open PR's file list took most of the run. knip
+  still lists only the three human-only items (`@tesseract.js-data/eng`, `initFirebaseAdmin`,
+  `CacheEntry` in #265).
+- **Suggested fix:** review or close the queued nightly PRs, or have `nightly-cleanup` skip the
+  run (no PR) when three or more `agent:nightly` cleanup PRs are already open.
 
 ### 2026-11-29: Merged ADRs keep saying "Proposed"
 - **Status:** fixed in this PR (template now defaults to `Accepted` and says `Proposed` is never merged; `write-adr` says the same)
@@ -139,6 +162,17 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** add `.claude/worktrees/` to `.gitignore` (done in this PR).
 - **Status:** fixed in this PR
 
+### 2026-11-11: Issue asked to supersede a "Vercel analytics plan" that isn't in the repo
+- **Who:** agent (ship-feature)
+- **Task:** anonymous usage counters, issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/199
+- **Friction:** the notes say the new ADR "supersedes the Vercel analytics plan", but no ADR or doc
+  in `docs/` describes one; it exists only as a phrase in issue #172 ("Replaces the earlier Vercel
+  Web Analytics proposal"). Grepping docs, git history and issues to confirm cost a few minutes,
+  and there was no status line to change.
+- **Suggested fix:** when `scope-issue` writes "supersedes X", link X (ADR, doc or issue), or say
+  "no ADR to supersede; record the rejected option under Alternatives".
+- **Status:** open
+
 ### 2026-11-05: Ready issues depend on unmerged work and ADR numbers collide
 - **Who:** agent (build-ready)
 - **Task:** nightly build of #175 and #211
@@ -222,7 +256,9 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Seen again:** 2026-11-26, same two items still reported, nothing else in knip's report. Split `MealChip` and its servings/delete modals out of `src/pages/Plan/DayRow.tsx` instead, with characterisation tests first.
 - **Seen again:** 2026-11-27, same two items still reported, nothing else in knip's report. Split the ingredients and method tabs out of `src/pages/RecipeDetail/index.tsx` instead (with new characterisation tests).
 - **Seen again:** 2026-11-29, same two items still reported, nothing else in knip's report. Split the header and list tabs out of `src/pages/ShoppingList/index.tsx` into `ShoppingListHeader.tsx` instead (with new characterisation tests).
+- **Note:** 2026-12-07, the fallback size-based splits above are stopped by #281: the nightly cleanup now splits a file only when a friction entry names it, and otherwise opens no PR. The devDependency and `initFirebaseAdmin` items still need a human (#217).
 - **Seen again:** 2026-11-30, same two items still reported; also dropped the unused `CacheEntry` type export (`scripts/ocr-eval/cache.ts`).
+- **Seen again:** 2026-12-01, same two items still reported (plus `CacheEntry`, already handled by open PR #265). Split the ingredient-section and method-step editors out of `src/pages/NewRecipe/RecipeForm.tsx` instead (with new characterisation tests); `NewRecipe/index.tsx` and `ShoppingList/index.tsx` were skipped because open PRs #251, #226 and #220 edit them.
 - **Seen again:** 2026-12-06, same two items still reported, nothing else in knip's report (`CacheEntry` is already handled by open PR #265). Five earlier nightly cleanup PRs (#265, #268–#272) are still open and unmerged, so the usual split candidates (store, ShoppingList, RecipeDetail, RecipeForm, recipeParsers) were all taken; moved the servings/delete modals out of `src/pages/Plan/MealChip.tsx` into `MealChipModals.tsx` instead.
 
 ### 2026-11-09: Write-path wake was silently throttled away, and lib/firestore.ts had no tests

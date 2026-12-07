@@ -28,7 +28,7 @@ try {
 }
 
 import { getOcrEngine, preprocessForOcr, assessOcrQuality } from './api/_utils/ocr.js';
-import { parseRecipeText } from './api/_utils/recipeParsers.js';
+import { parseRecipeText } from './api/_utils/recipeTextParser.js';
 
 const imagePath = process.argv[2] ?? 'fixtures/recipe-print.jpg';
 console.log(`OCR smoke test: ${imagePath}\n`);

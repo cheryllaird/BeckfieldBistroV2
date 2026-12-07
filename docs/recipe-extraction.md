@@ -50,7 +50,8 @@ as OCR text) — that would circumvent the filter.
 | OCR module | `api/_utils/ocr.ts` | Image preprocessing, Tesseract engine, quality gate |
 | Column reflow | `api/_utils/columnReflow.ts` | Rebuilds reading order of side‑by‑side columns from word boxes |
 | Fraction recovery | `api/_utils/fractions.ts` | Finds misread fraction glyphs and decides what the re-read evidence adds up to |
-| Parsers | `api/_utils/recipeParsers.ts` | Deterministic ingredient/step parsing, `parseRecipeText`, JSON‑LD helpers' dependencies |
+| Parsers | `api/_utils/recipeParsers.ts` | Deterministic ingredient/step parsing, JSON‑LD helpers' dependencies |
+| OCR text parser | `api/_utils/recipeTextParser.ts` | `parseRecipeText`, the OCR last‑resort structurer |
 | OCR line clean‑up | `api/_utils/ocrLines.ts` | Bullets, junk, nutrition boxes, unit misreads — line classification for `parseRecipeText` |
 | Fetch errors | `api/_utils/fetchErrors.ts` | Sorts a failed page fetch into blocked site / bad link, with the user message and `urlFetch-*` reason |
 | Crypto | `api/_utils/crypto.ts` | AES‑256‑GCM decrypt of the per‑user Gemini key |
@@ -270,7 +271,7 @@ interface OcrEngine { readonly name: string; recognize(image: Buffer): Promise<O
 
 ---
 
-## 7. Parsers: `api/_utils/recipeParsers.ts`
+## 7. Parsers: `api/_utils/recipeParsers.ts` and `recipeTextParser.ts`
 
 Deterministic, model‑free. Shared by the OCR fallback and (via their dependencies) the
 JSON‑LD path.
@@ -292,7 +293,7 @@ JSON‑LD path.
   `HowToStep`/`HowToSection`/`ItemList` (or untyped) wrappers, stripping any HTML
   tags/entities embedded in step text.
 - `parseIsoDuration(iso)` — `PT15M` → "15 mins".
-- `parseRecipeText(ocrText)` — the OCR last‑resort structurer. Lines are first cleaned
+- `parseRecipeText(ocrText)` (in `recipeTextParser.ts`) — the OCR last‑resort structurer. Lines are first cleaned
   by `api/_utils/ocrLines.ts`: bullet glyphs Tesseract reads as `#`, `@`, `©`, `¢` are
   stripped (and flag the line as an ingredient), a mid‑line bullet splits two fused
   ingredient columns, junk lines, nutrition boxes and page numbers are dropped (after
