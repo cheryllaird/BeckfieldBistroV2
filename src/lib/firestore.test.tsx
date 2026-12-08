@@ -146,7 +146,6 @@ describe('writes after the SDK has crashed', () => {
       () => fs.deleteShoppingItemDoc('b', 's1'),
       () => fs.savePantryItem('b', { id: 'p1' } as never),
       () => fs.deletePantryItemDoc('b', 'p1'),
-      () => fs.savePantryItems('b', [{ id: 'p1' } as never]),
       () => fs.saveCategoryOverride('b', { ingredientKey: 'salt' } as never),
       () => fs.deleteCategoryOverride('b', 'salt'),
       () => fs.logCategoryOverride('b', { ingredientKey: 'salt' } as never),
@@ -208,19 +207,6 @@ describe('unsent writes after a crash (#242)', () => {
       expect.objectContaining({ collection: 'mealEntries', id: 'm2', kind: 'delete' }),
       expect.objectContaining({ collection: 'pantryItems', id: 'p1', kind: 'set', data: pantry }),
       expect.objectContaining({ collection: 'pantryItems', id: 'p2', kind: 'delete' }),
-    ]);
-  });
-
-  it('records each item of a refused pantry reorder with its new order', async () => {
-    await crashSdk();
-    const fs = await load();
-    const { readUnsentWrites } = await import('./unsentWrites');
-
-    fs.savePantryItems('b', [{ id: 'p1' } as never, { id: 'p2' } as never]);
-
-    expect(readUnsentWrites().map((r) => (r.kind === 'set' ? r.data : null))).toEqual([
-      { id: 'p1', order: 0 },
-      { id: 'p2', order: 1 },
     ]);
   });
 

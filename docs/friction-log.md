@@ -29,6 +29,21 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-08: Issue pointed at files that don't exist, and Playwright isn't importable from the repo
+- **Status:** open
+- **Who:** agent (build-ready, issue #212)
+- **Task:** building #212, store cupboard headings with a find box
+- **Friction:** the issue's builder notes name `ShoppingList/PantrySkipList.tsx` as the
+  collapsible pattern (no such file; nothing in `src/` used `aria-expanded` for a fold) and
+  `Library/index.tsx` for the clear button (it's in `LibraryToolbar.tsx` and
+  `NewRecipe/index.tsx`). Separately, checking `/preview.html?page=pantry` with Playwright failed
+  with `ERR_MODULE_NOT_FOUND: playwright`: it isn't a repo dependency, and the preinstalled copy
+  lives at `/opt/node-tools/node_modules/playwright`, which a script has to import by absolute path.
+  Cost a few minutes of searching each.
+- **Suggested fix:** have `scope-issue`/`tech-scoper` check that every path in the builder notes
+  exists (`git ls-files`); add one line to the preview section of `AGENTS.md` saying how to
+  import the preinstalled Playwright in cloud sessions.
+
 ### 2026-11-29: `src/lib/firebase.ts` has CRLF line endings, unlike the rest of `src/`
 - **Status:** open
 - **Who:** agent (build-ready, #253)

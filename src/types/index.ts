@@ -168,7 +168,7 @@ export interface PantryItem {
   name: string;           // display name e.g. "olive oil"
   normalizedName: string; // normalizeIngredientName(name) for matching
   category: ShoppingCategory;
-  order?: number;
+  order?: number; // legacy: hand order from before cupboard headings; older app versions still sort by it
   inStock?: boolean; // false = run out, so no longer skipped when meals are added; missing = in stock
   createdAt: string;
   updatedAt?: number; // epoch ms of last change; reconciles snapshots by recency
@@ -228,6 +228,10 @@ export interface AppState {
   categoryOverrides: Record<string, ShoppingCategory>;
   // Ingredient key → the Pantry shelf this bistro files it on (ShelfOverride).
   shelfOverrides: Record<string, PantryShelf>;
+  // Store cupboard headings (category or shelf names) folded on this device.
+  // Per-device only: never synced, so other members don't see it. Applies to
+  // whichever bistro is being viewed.
+  foldedPantryHeadings: string[];
   knownSources: string[];
   hasGeminiApiKey: boolean;
   // The Terms version this user last accepted (lib/legal.ts). undefined until

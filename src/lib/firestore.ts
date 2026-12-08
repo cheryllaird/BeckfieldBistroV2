@@ -327,6 +327,8 @@ export function subscribeToUserData(
     (snap) => {
       if (skipIfCacheMiss(snap)) return;
       const items = snap.docs.map((d) => d.data() as PantryItem);
+      // Legacy: the cupboard used to be hand-ordered. The page now groups and
+      // sorts A–Z itself, but older app versions still show items in this order.
       items.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
       callbacks.onPantryItems(items);
     },
@@ -479,18 +481,6 @@ export function deletePantryItemDoc(bistroId: string, id: string): void {
   fireAndForget(
     () => deleteDoc(doc(pantryItemsCol(bistroId), id)),
     keepUnsent(bistroId, 'pantryItems', { kind: 'delete', id }),
-  );
-}
-
-export function savePantryItems(bistroId: string, items: PantryItem[]): void {
-  ensureFirestoreOnline();
-  const col = pantryItemsCol(bistroId);
-  const batch = writeBatch(db!);
-  const ordered = items.map((item, index) => ({ ...item, order: index }));
-  ordered.forEach((item) => batch.set(doc(col, item.id), stripUndefined(item)));
-  fireAndForget(
-    () => batch.commit(),
-    () => ordered.forEach((item) => keepUnsent(bistroId, 'pantryItems', { kind: 'set', data: item })()),
   );
 }
 

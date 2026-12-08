@@ -13,7 +13,6 @@ export const deleteMealEntryDoc = vi.fn();
 export const patchShoppingItems = vi.fn();
 export const deleteShoppingItemDoc = vi.fn();
 export const savePantryItem = vi.fn();
-export const savePantryItems = vi.fn();
 export const deletePantryItemDoc = vi.fn();
 export const saveKnownSources = vi.fn();
 export const saveDefaultBistro = vi.fn();

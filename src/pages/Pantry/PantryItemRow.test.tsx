@@ -20,22 +20,7 @@ function Row({
   onRemove?: () => void;
 }) {
   const item = useStore((s) => s.pantryItems.find((p) => p.id === 'p1')!);
-  const noop = vi.fn();
-  return (
-    <PantryItemRow
-      item={item}
-      dragIndex={0}
-      isBeingDragged={false}
-      onCategoryChange={onCategoryChange}
-      onRemove={onRemove}
-      onDragStart={noop}
-      onDragEnter={noop}
-      onDragEnd={noop}
-      onGripPointerDown={noop}
-      onDragEnterAt={noop}
-      onTouchDragEnd={noop}
-    />
-  );
+  return <PantryItemRow item={item} onCategoryChange={onCategoryChange} onRemove={onRemove} />;
 }
 
 const renderRow = () => render(<Row />);

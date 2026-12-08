@@ -1,6 +1,6 @@
-// Recency-based reconcile helpers used by the store's snapshot listeners and
-// pantry writes. Pure functions, no store state.
-import type { PantryItem, Recipe } from '../types';
+// Recency-based reconcile helpers used by the store's snapshot listeners.
+// Pure functions, no store state.
+import type { Recipe } from '../types';
 
 // Reconciles an incoming Firestore snapshot with the current local copy of a
 // collection, resolving per-item conflicts by recency (`updatedAt`). This is the
@@ -56,29 +56,3 @@ export const byUpdatedAtISO = (r: Recipe) => {
   const t = Date.parse(r.updatedAt);
   return Number.isNaN(t) ? 0 : t;
 };
-
-// Stamps `updatedAt` on items whose synced content actually changed, so the
-// recency-based reconcile above (reconcileByRecency) can tell a real edit from an untouched item.
-// `contentEqual` defines what counts as a change for the collection; pure
-// reordering is deliberately excluded by its callers, because order is carried
-// by the `order` field and a snapshot that only differs in order ties on
-// `updatedAt`, so the incoming (server) ordering is taken.
-export function stampChanged<T extends { id: string; updatedAt?: number }>(
-  prev: T[],
-  next: T[],
-  now: number,
-  contentEqual: (a: T, b: T) => boolean,
-): T[] {
-  const prevById = new Map(prev.map((i) => [i.id, i]));
-  return next.map((item) => {
-    const before = prevById.get(item.id);
-    if (before && contentEqual(before, item)) return item;
-    return { ...item, updatedAt: now };
-  });
-}
-
-export const pantryContentEqual = (a: PantryItem, b: PantryItem) =>
-  a.name === b.name &&
-  a.normalizedName === b.normalizedName &&
-  a.category === b.category &&
-  (a.inStock !== false) === (b.inStock !== false);
