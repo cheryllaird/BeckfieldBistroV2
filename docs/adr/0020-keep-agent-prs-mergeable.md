@@ -18,8 +18,10 @@ someone noticed.
 - **`.github/workflows/conflict-nudge.yml`:** on every push to `main`, check each open PR from
   a `claude/*` branch in this repository. When GitHub reports it no longer merges cleanly,
   comment once per head commit. The comment is a PR event, so a live watcher wakes and resolves
-  the conflict under `steward`. The workflow checks out no code, never interpolates PR text,
-  and its token can only read PRs and write comments.
+  the conflict under `steward`. The workflow never interpolates PR text, and its token can
+  only read PRs and write comments. (Since #266 its logic lives in `scripts/conflict-nudge.cjs`
+  with a unit test; the workflow checks out only that file from the pushed `main` commit, never
+  a PR head, to `require()` it. CI lints all workflows with `actionlint`.)
 - **`pr-sweep` skill and nightly Routine (00:47 UK):** for PRs without a live watcher, merges
   `main` into up to 5 conflicted or mechanically broken agent PRs, pushes to their branches,
   and flags the rest with `status:needs-attention`. It opens no PR of its own and never merges.

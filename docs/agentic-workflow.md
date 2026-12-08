@@ -82,8 +82,8 @@ any session to list, pause or update them.
 | Rules | What agents must and must never do | `AGENTS.md` |
 | Permissions | Deny reading `.env*`, deploying, pushing to `main`, force-push, merging PRs; ask before editing rules, workflows, `vercel.json`, `package.json`, auth/crypto/safeFetch | `.claude/settings.json` |
 | No deploy credentials | Agents never get Vercel or Firebase deploy tokens; Routines have no connectors | Routine/environment config |
-| CI | Lint, typecheck, tests, build, secret scan; `npm audit` and `knip` reports | `.github/workflows/ci.yml` |
-| Conflict nudge | Comments on agent PRs that `main` has made unmergeable; read PRs and write comments only | `.github/workflows/conflict-nudge.yml` |
+| CI | Lint, typecheck, tests, build, secret scan, workflow lint (`actionlint`); `npm audit` and `knip` reports | `.github/workflows/ci.yml` |
+| Conflict nudge | Comments on agent PRs that `main` has made unmergeable; read PRs and write comments only | `.github/workflows/conflict-nudge.yml`, logic in `scripts/conflict-nudge.cjs` (unit-tested) |
 | PR template | Every PR states its ADR, friction entry, sensitive paths touched and test evidence | `.github/pull_request_template.md` |
 | Branch ruleset | The hard stop: nothing reaches `main` without a PR, green checks and your approval | GitHub settings (below) |
 
@@ -99,7 +99,7 @@ ruleset to 1 required approval and add a `CODEOWNERS` file for `firestore.rules`
 1. **Settings → Rules → Rulesets → New branch ruleset** targeting `main`:
    - Require a pull request before merging, with **0** required approvals (agent PRs are
      authored as you, and you can't approve your own PR; the merge itself is your approval).
-   - Require status checks: `check` and `secret-scan`.
+   - Require status checks: `check`, `secret-scan` and `actionlint`.
    - Block force pushes; restrict deletions.
    - Leave the bypass list empty. No workflow pushes to `main` (the version is stamped at
      build time), so nothing needs to bypass the rules.

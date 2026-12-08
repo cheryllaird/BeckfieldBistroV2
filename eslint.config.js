@@ -21,8 +21,8 @@ export default defineConfig([
     },
   },
   {
-    // Node scripts: admin one-offs and the OCR eval
-    files: ['scripts/**/*.{js,mjs,ts}'],
+    // Node scripts: admin one-offs, the OCR eval and workflow scripts (.cjs)
+    files: ['scripts/**/*.{js,mjs,cjs,ts}'],
     languageOptions: {
       globals: { ...globals.node },
     },

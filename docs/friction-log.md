@@ -29,6 +29,20 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-08: GitHub release downloads blocked in agent sessions, so tool versions can't be checksum-pinned
+- **Status:** open
+- **Who:** agent (build-ready, #266)
+- **Task:** adding an `actionlint` step to CI and running it locally (#266)
+- **Friction:** the session proxy refuses `github.com/<owner>/<repo>/releases/download/...` (403), so the
+  agent could neither fetch the actionlint binary nor its checksums file to pin a SHA-256 in
+  `ci.yml`. Worked around with `go install ...@v1.7.12` (Go module proxy + checksum database), and
+  shellcheck from the `shellcheck-py` wheel on PyPI. Also, the worktree guard refuses Bash commands
+  that mention `.github/` paths alongside `cd` or a heredoc ("names git in a form too complex"),
+  which cost several retries.
+- **Suggested fix:** allow GitHub release-asset downloads in the agent environment, or note in
+  `AGENTS.md` that CLI tools should come from npm/PyPI/the Go proxy; keep shell edits to `.github/`
+  in a script file rather than inline.
+
 ### 2026-11-29: `src/lib/firebase.ts` has CRLF line endings, unlike the rest of `src/`
 - **Status:** open
 - **Who:** agent (build-ready, #253)
