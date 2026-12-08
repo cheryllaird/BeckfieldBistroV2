@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-08
 - **Deciders:** Cheryl Laird (PR reviewer)
-- **PR:** see issue #277
+- **PR:** [#287](https://github.com/cheryllaird/BeckfieldBistroV2/pull/287) (issue #277)
 
 ## Context
 
