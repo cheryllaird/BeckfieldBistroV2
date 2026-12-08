@@ -433,10 +433,22 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
   in the cupboard, shown dimmed. **Out-of-stock items are not skipped** when meals
   are added or a list is generated; switching back on makes them skipped again.
   Ticking the item off the shopping list does not restock it.
-- Each row shows a drag handle (reorder, plus **auto-sort by category**), the name
-  and category, the in-stock switch and a "more" button. Tapping the name or "more"
-  opens an **item sheet** to recategorise (one tap; remembered for that ingredient —
-  see §6.4), pick a **shelf** for Pantry items (§6.4) or **remove** the item.
+- Items sit under **headings with counts** in aisle order (§6.4), with Pantry
+  replaced by its **shelves** ("Herbs & Spices (14)", "Oils & Vinegars (6)");
+  categories the app doesn't know go last. Only headings with items show, and items
+  are A–Z within each. There is no drag reordering or auto-sort. Run-out items stay
+  under their heading, dimmed.
+- Tapping a heading **folds** or unfolds it. Folds are remembered **on this device
+  only** (never synced, so other members don't see them) and apply to whichever
+  bistro is open.
+- One **Find or add…** box: typing filters the list to items whose name contains
+  the text (any case), opening any folded heading that matches without changing the
+  saved folds; X clears it. Enter or + adds the text as a new item and clears the
+  box. When nothing matches, the page offers **Add "<text>"**.
+- Each row shows the name and category, the in-stock switch and a "more" button.
+  Tapping the name or "more" opens an **item sheet** to recategorise (one tap;
+  remembered for that ingredient — see §6.4), pick a **shelf** for Pantry items
+  (§6.4) or **remove** the item.
 - Its main functional purpose: **recipe ingredients matching an in-stock pantry item are
   excluded from the shopping list** — whether the list is generated wholesale or a
   single meal is added to it (matched via the same normalised-name logic as §6, so
@@ -449,7 +461,9 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
   head unrelated ingredients — pepper, butter, cream, milk, onion, sugar, beans,
   peas, corn, squash — match by full name only, so cupboard "pepper" never
   suppresses bell peppers.
-- Duplicate staples (by normalised name) are silently prevented.
+- Duplicate staples (by normalised name, checked against the whole cupboard, not
+  just what the find text shows) are not added: the text stays in the box and the
+  page says **"Already in your cupboard"**.
 - Skipped staples are never hidden: wherever a meal is added (§7.1, §7.2) they are
   listed, unticked, and can be ticked to add them anyway. To always buy something, take it out of the cupboard.
 

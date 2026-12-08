@@ -1,45 +1,58 @@
-import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Plus, Archive, ArrowUpDown } from 'lucide-react';
+import { ArrowLeft, Archive, Plus } from 'lucide-react';
 import { useStore } from '../../store';
-import { Button } from '../../components/ui/Button';
 import { generateId } from '../../lib/utils';
-import { categorize, categoryKey, categoryRank, normalizeIngredientName } from '../../lib/ingredients';
+import { categorize, categoryKey, normalizeIngredientName } from '../../lib/ingredients';
 import type { ShoppingCategory } from '../../types';
-import { PantryItemRow } from './PantryItemRow';
+import { groupPantryItems } from './groupPantryItems';
+import { PantryAddFilter } from './PantryAddFilter';
+import { PantryCategorySection } from './PantryCategorySection';
 
 export function PantryPage() {
   const navigate = useNavigate();
   const {
     pantryItems,
     categoryOverrides,
+    shelfOverrides,
+    foldedPantryHeadings,
     addPantryItem,
     updatePantryItem,
     removePantryItem,
-    reorderPantryItems,
     rememberCategory,
+    togglePantryHeading,
   } = useStore();
   const [input, setInput] = useState('');
-  const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
-  const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
-  const draggingItemIdRef = useRef<string | null>(null);
-  const dropTargetIndexRef = useRef<number | null>(null);
+  const [duplicate, setDuplicate] = useState(false);
+  // While finding, every matching heading opens; folds made then last only
+  // until the text changes, so the saved folds are left alone.
+  const [findFolds, setFindFolds] = useState<string[]>([]);
+  const finding = input.trim() !== '';
+  const groups = groupPantryItems(pantryItems, shelfOverrides, input);
+
+  const handleInput = (value: string) => {
+    setInput(value);
+    setDuplicate(false);
+    setFindFolds([]);
+  };
 
   const handleAdd = () => {
     const name = input.trim();
     if (!name) return;
-    const alreadyExists = pantryItems.some(
-      (p) => p.normalizedName === normalizeIngredientName(name)
-    );
-    if (alreadyExists) { setInput(''); return; }
+    const normalizedName = normalizeIngredientName(name);
+    // Checked against every item, not just the ones the find text shows.
+    if (pantryItems.some((p) => p.normalizedName === normalizedName)) {
+      setDuplicate(true);
+      return;
+    }
     addPantryItem({
       id: generateId(),
       name,
-      normalizedName: normalizeIngredientName(name),
+      normalizedName,
       category: categorize(name, categoryOverrides),
       createdAt: new Date().toISOString(),
     });
-    setInput('');
+    handleInput('');
   };
 
   const handleCategoryChange = (id: string, category: ShoppingCategory) => {
@@ -55,75 +68,19 @@ export function PantryPage() {
     });
   };
 
-  const handleAutoSort = () => {
-    const sorted = [...pantryItems].sort(
-      (a, b) => categoryRank(a.category) - categoryRank(b.category)
-    );
-    reorderPantryItems(sorted);
-  };
+  const isOpen = (heading: string) =>
+    !(finding ? findFolds : foldedPantryHeadings).includes(heading);
 
-  const handleDragStart = (itemId: string) => {
-    setDraggingItemId(itemId);
-    draggingItemIdRef.current = itemId;
-  };
-
-  const handleDragEnter = (index: number) => {
-    setDropTargetIndex(index);
-    dropTargetIndexRef.current = index;
-  };
-
-  const handleDragEnd = () => {
-    const itemId = draggingItemIdRef.current;
-    const targetIndex = dropTargetIndexRef.current;
-    // Clear visual state first so the item never stays looking dragged.
-    setDraggingItemId(null);
-    setDropTargetIndex(null);
-    draggingItemIdRef.current = null;
-    dropTargetIndexRef.current = null;
-    if (itemId && targetIndex !== null) {
-      const sourceIndex = pantryItems.findIndex((i) => i.id === itemId);
-      if (sourceIndex !== -1 && sourceIndex !== targetIndex) {
-        const items = [...pantryItems];
-        const [moved] = items.splice(sourceIndex, 1);
-        items.splice(targetIndex, 0, moved);
-        reorderPantryItems(items);
-      }
+  const toggle = (heading: string) => {
+    if (!finding) {
+      togglePantryHeading(heading);
+      return;
     }
+    setFindFolds((f) => (f.includes(heading) ? f.filter((h) => h !== heading) : [...f, heading]));
   };
-
-  const handleDragEndRef = useRef(handleDragEnd);
-  useLayoutEffect(() => {
-    handleDragEndRef.current = handleDragEnd;
-  });
-
-  // Guaranteed fallback: clear drag state on any window-level touch end,
-  // in case mobile browsers consume touchend before it reaches the hook's listeners.
-  useEffect(() => {
-    const onGlobalTouchEnd = () => {
-      if (draggingItemIdRef.current !== null) handleDragEndRef.current();
-    };
-    window.addEventListener('touchend', onGlobalTouchEnd);
-    window.addEventListener('touchcancel', onGlobalTouchEnd);
-    return () => {
-      window.removeEventListener('touchend', onGlobalTouchEnd);
-      window.removeEventListener('touchcancel', onGlobalTouchEnd);
-    };
-  }, []);
-
-
-  const displayItems = (() => {
-    if (!draggingItemId || dropTargetIndex === null) return pantryItems;
-    const sourceIndex = pantryItems.findIndex((i) => i.id === draggingItemId);
-    if (sourceIndex === -1 || sourceIndex === dropTargetIndex) return pantryItems;
-    const items = [...pantryItems];
-    const [moved] = items.splice(sourceIndex, 1);
-    items.splice(dropTargetIndex, 0, moved);
-    return items;
-  })();
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Header */}
       <div className="flex items-center gap-3">
         <button
           onClick={() => navigate(-1)}
@@ -139,22 +96,9 @@ export function PantryPage() {
         Ingredients you always have in stock. These are skipped when adding meals to your shopping list. Switch one off when you run out.
       </p>
 
-      {/* Add item */}
-      <div className="flex gap-2">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
-          placeholder="e.g. olive oil, cumin, balsamic vinegar…"
-          className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition-colors"
-        />
-        <Button size="sm" onClick={handleAdd} disabled={!input.trim()} aria-label="Add">
-          <Plus size={14} />
-        </Button>
-      </div>
+      <PantryAddFilter value={input} onChange={handleInput} onAdd={handleAdd} duplicate={duplicate} />
 
-      {/* Pantry list */}
-      {pantryItems.length === 0 ? (
+      {pantryItems.length === 0 && !finding ? (
         <div className="flex flex-col items-center gap-3 py-12 text-center">
           <Archive size={40} className="text-slate-200" />
           <div>
@@ -164,32 +108,25 @@ export function PantryPage() {
             </p>
           </div>
         </div>
+      ) : groups.length === 0 ? (
+        <button
+          type="button"
+          onClick={handleAdd}
+          className="self-start min-h-11 flex items-center gap-2 px-3 rounded-xl text-sm font-medium text-amber-700 bg-amber-soft active:bg-amber-100"
+        >
+          <Plus size={16} /> Add “{input.trim()}”
+        </button>
       ) : (
-        <div className="flex flex-col gap-1">
-          {pantryItems.length > 1 && (
-            <div className="flex justify-end">
-              <button
-                onClick={handleAutoSort}
-                className="flex items-center gap-1 text-xs text-slate-400 hover:text-amber-600 transition-colors py-0.5"
-              >
-                <ArrowUpDown size={11} /> Auto sort
-              </button>
-            </div>
-          )}
-          {displayItems.map((item, index) => (
-            <PantryItemRow
-              key={item.id}
-              item={item}
-              dragIndex={index}
-              isBeingDragged={item.id === draggingItemId}
-              onCategoryChange={(cat) => handleCategoryChange(item.id, cat)}
-              onRemove={() => removePantryItem(item.id)}
-              onDragStart={() => handleDragStart(item.id)}
-              onDragEnter={() => handleDragEnter(index)}
-              onDragEnd={handleDragEnd}
-              onGripPointerDown={() => handleDragStart(item.id)}
-              onDragEnterAt={(idx) => handleDragEnter(idx)}
-              onTouchDragEnd={handleDragEnd}
+        <div className="flex flex-col gap-3">
+          {groups.map((group) => (
+            <PantryCategorySection
+              key={group.heading}
+              heading={group.heading}
+              items={group.items}
+              open={isOpen(group.heading)}
+              onToggle={() => toggle(group.heading)}
+              onCategoryChange={handleCategoryChange}
+              onRemove={removePantryItem}
             />
           ))}
         </div>

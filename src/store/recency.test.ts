@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { makePantryItem, makeRecipe } from '../test/factories';
+import { makeRecipe } from '../test/factories';
 import {
   byUpdatedAt,
   byUpdatedAtISO,
-  pantryContentEqual,
   reconcileByRecency,
-  stampChanged,
 } from './recency';
 
 type Item = { id: string; v: string; updatedAt?: number };
@@ -62,39 +60,5 @@ describe('byUpdatedAtISO', () => {
       Date.parse('2026-01-01T00:00:00.000Z'),
     );
     expect(byUpdatedAtISO(makeRecipe({ updatedAt: 'nope' }))).toBe(0);
-  });
-});
-
-describe('stampChanged', () => {
-  const eq = (a: Item, b: Item) => a.v === b.v;
-
-  it('stamps new and changed items and leaves unchanged ones alone', () => {
-    const prev: Item[] = [
-      { id: 'a', v: 'x', updatedAt: 1 },
-      { id: 'b', v: 'y', updatedAt: 1 },
-    ];
-    const next: Item[] = [
-      { id: 'b', v: 'y', updatedAt: 1 },
-      { id: 'a', v: 'changed', updatedAt: 1 },
-      { id: 'c', v: 'new' },
-    ];
-    expect(stampChanged(prev, next, 99, eq)).toEqual([
-      { id: 'b', v: 'y', updatedAt: 1 },
-      { id: 'a', v: 'changed', updatedAt: 99 },
-      { id: 'c', v: 'new', updatedAt: 99 },
-    ]);
-  });
-});
-
-describe('pantryContentEqual', () => {
-  const base = makePantryItem({ inStock: undefined, order: 0 });
-
-  it('treats missing inStock as in stock and ignores order', () => {
-    expect(pantryContentEqual(base, { ...base, inStock: true, order: 5 })).toBe(true);
-  });
-
-  it('detects a change to a synced field', () => {
-    expect(pantryContentEqual(base, { ...base, inStock: false })).toBe(false);
-    expect(pantryContentEqual(base, { ...base, name: `${base.name} extra` })).toBe(false);
   });
 });

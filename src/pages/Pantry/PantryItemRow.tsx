@@ -1,6 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
-import { GripVertical, MoreHorizontal } from 'lucide-react';
-import { useTouchDrag } from '../../hooks/useTouchDrag';
+import { useCallback, useState } from 'react';
+import { MoreHorizontal } from 'lucide-react';
 import { useStore } from '../../store';
 import { Button } from '../../components/ui/Button';
 import { ModalPortal } from '../../components/ui/ModalPortal';
@@ -10,28 +9,12 @@ import { PantryItemSheet } from './PantryItemSheet';
 
 export function PantryItemRow({
   item,
-  dragIndex,
-  isBeingDragged,
   onCategoryChange,
   onRemove,
-  onDragStart,
-  onDragEnter,
-  onDragEnd,
-  onGripPointerDown,
-  onDragEnterAt,
-  onTouchDragEnd,
 }: {
   item: PantryItem;
-  dragIndex: number;
-  isBeingDragged: boolean;
   onCategoryChange: (category: ShoppingCategory) => void;
   onRemove: () => void;
-  onDragStart: () => void;
-  onDragEnter: () => void;
-  onDragEnd: () => void;
-  onGripPointerDown: () => void;
-  onDragEnterAt: (idx: number) => void;
-  onTouchDragEnd: () => void;
 }) {
   const { shoppingItems, setShoppingItems, setPantryItemStock } = useStore();
   const [askingWhere, setAskingWhere] = useState(false);
@@ -39,16 +22,6 @@ export function PantryItemRow({
   const [sheetOpen, setSheetOpen] = useState(false);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
   const inStock = isInStock(item);
-  const fromGrip = useRef(false);
-  const gripRef = useRef<HTMLSpanElement>(null);
-
-  const { isTouchDragging } = useTouchDrag({
-    gripRef,
-    enabled: true,
-    onStart: onGripPointerDown,
-    onMoveOver: onDragEnterAt,
-    onEnd: onTouchDragEnd,
-  });
 
   const handleStockToggle = () => {
     setAlreadyOnList(false);
@@ -69,38 +42,11 @@ export function PantryItemRow({
   return (
     <div>
     <div
-      data-drag-index={dragIndex}
-      draggable={!isTouchDragging}
-      onDragStart={(e) => {
-        if (!fromGrip.current) { e.preventDefault(); return; }
-        onDragStart();
-      }}
-      onDragEnter={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node)) onDragEnter();
-      }}
-      onDragEnd={() => {
-        fromGrip.current = false;
-        onDragEnd();
-      }}
-      onDragOver={(e) => e.preventDefault()}
       className={[
-        'flex items-center gap-1 pl-1 rounded-xl bg-white border transition-all duration-150',
-        isBeingDragged
-          ? 'opacity-40 border-dashed border-amber-400 bg-amber-50/40 scale-[0.99]'
-          : 'border-slate-100',
-        inStock ? '' : 'bg-slate-50',
+        'flex items-center gap-1 pl-3 rounded-xl border border-slate-100 transition-colors',
+        inStock ? 'bg-white' : 'bg-slate-50',
       ].join(' ')}
     >
-      <span
-        ref={gripRef}
-        aria-hidden
-        className="shrink-0 self-stretch w-8 flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing"
-        onMouseDown={() => { fromGrip.current = true; }}
-        onMouseUp={() => { fromGrip.current = false; }}
-      >
-        <GripVertical size={16} className="text-slate-300 pointer-events-none" />
-      </span>
-
       <button
         onClick={() => setSheetOpen(true)}
         aria-label={`Edit ${item.name}`}

@@ -325,25 +325,6 @@ describe('pantry', () => {
     expect(useStore.getState().pantryItems).toEqual([]);
     expect(firestore.deletePantryItemDoc).toHaveBeenCalledWith('user-1', 'p1');
   });
-
-  it('reorders without bumping updatedAt, since only position changed', () => {
-    signedIn();
-    const a = makePantryItem({ id: 'a', order: 0, updatedAt: 5 });
-    const b = makePantryItem({ id: 'b', name: 'pepper', order: 1, updatedAt: 5 });
-    useStore.setState({ pantryItems: [a, b] });
-
-    useStore.getState().reorderPantryItems([
-      { ...b, order: 0 },
-      { ...a, order: 1 },
-    ]);
-
-    const pantry = useStore.getState().pantryItems;
-    expect(pantry.map((p) => [p.id, p.updatedAt])).toEqual([
-      ['b', 5],
-      ['a', 5],
-    ]);
-    expect(firestore.savePantryItems).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('sources', () => {
@@ -354,6 +335,22 @@ describe('sources', () => {
 
     expect(useStore.getState().knownSources).toEqual(['BBC Good Food']);
     expect(firestore.saveKnownSources).toHaveBeenLastCalledWith('user-1', ['BBC Good Food']);
+  });
+});
+
+describe('togglePantryHeading', () => {
+  it('folds and unfolds on this device: persisted locally, never synced', () => {
+    signedIn();
+    useStore.getState().togglePantryHeading('Baking');
+    useStore.getState().togglePantryHeading('Frozen');
+    useStore.getState().togglePantryHeading('Baking');
+
+    expect(useStore.getState().foldedPantryHeadings).toEqual(['Frozen']);
+    const persisted = useStore.persist.getOptions().partialize?.(useStore.getState()) as {
+      foldedPantryHeadings?: string[];
+    };
+    expect(persisted.foldedPantryHeadings).toEqual(['Frozen']);
+    expect(firestore.savePantryItem).not.toHaveBeenCalled();
   });
 });
 

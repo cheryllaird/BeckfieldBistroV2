@@ -18,7 +18,6 @@ import {
   patchShoppingItems,
   deleteShoppingItemDoc,
   savePantryItem,
-  savePantryItems,
   deletePantryItemDoc,
   saveKnownSources,
   saveGeminiApiKey,
@@ -69,9 +68,7 @@ import { clearUnsentWrites } from '../lib/unsentWrites';
 import {
   byUpdatedAt,
   byUpdatedAtISO,
-  pantryContentEqual,
   reconcileByRecency,
-  stampChanged,
 } from './recency';
 import type {
   Recipe,
@@ -157,7 +154,8 @@ interface Store extends AppState {
   updatePantryItem: (item: PantryItem) => void;
   removePantryItem: (id: string) => void;
   setPantryItemStock: (id: string, inStock: boolean) => void;
-  reorderPantryItems: (items: PantryItem[]) => void;
+  // Folds or unfolds a store cupboard heading on this device only.
+  togglePantryHeading: (heading: string) => void;
 
   // Auth actions
   signIn: (firebaseUser: FirebaseUser) => void;
@@ -643,6 +641,7 @@ export const useStore = create<Store>()(
       pantryItems: [],
       categoryOverrides: {},
       shelfOverrides: {},
+      foldedPantryHeadings: [],
       knownSources: [],
       hasGeminiApiKey: false,
       termsAcceptedVersion: undefined,
@@ -819,14 +818,12 @@ export const useStore = create<Store>()(
         if (scope) savePantryItem(scope, stamped);
       },
 
-      reorderPantryItems: (items) => {
-        // Reordering changes only position (carried by `order`), not item
-        // content, so no updatedAt bump — see stampChanged.
-        const stamped = stampChanged(get().pantryItems, items, Date.now(), pantryContentEqual);
-        set({ pantryItems: stamped });
-        const scope = scopeOf(get());
-        if (scope) savePantryItems(scope, stamped);
-      },
+      togglePantryHeading: (heading) =>
+        set((s) => ({
+          foldedPantryHeadings: s.foldedPantryHeadings.includes(heading)
+            ? s.foldedPantryHeadings.filter((h) => h !== heading)
+            : [...s.foldedPantryHeadings, heading],
+        })),
 
       signIn: (firebaseUser) => {
         const existingUid = get().user?.uid;
@@ -1171,6 +1168,8 @@ export const useStore = create<Store>()(
         pantryItems: s.pantryItems,
         categoryOverrides: s.categoryOverrides,
         shelfOverrides: s.shelfOverrides,
+        // Device-only, like activeBistroId: persisted here, never synced.
+        foldedPantryHeadings: s.foldedPantryHeadings,
         knownSources: s.knownSources,
         hasGeminiApiKey: s.hasGeminiApiKey,
         // So an offline relaunch doesn't wait on the profile to know it's accepted.
