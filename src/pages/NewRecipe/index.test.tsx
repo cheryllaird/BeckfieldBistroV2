@@ -10,9 +10,18 @@ vi.mock('../../lib/firestore');
 vi.mock('../../lib/idbStorage');
 
 const extractRecipeFromUrl = vi.fn();
+const extractRecipeFromImages = vi.fn();
 vi.mock('../../lib/recipeExtraction', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/recipeExtraction')>()),
   extractRecipeFromUrl: (...args: unknown[]) => extractRecipeFromUrl(...args),
+  extractRecipeFromImages: (...args: unknown[]) => extractRecipeFromImages(...args),
+  resizeImage: async (src: string) => `resized:${src}`,
+}));
+// The real cropper needs a canvas; this one confirms the photo as picked.
+vi.mock('../../components/ImageCropper', () => ({
+  ImageCropper: ({ src, onConfirm }: { src: string; onConfirm: (s: string) => void }) => (
+    <button onClick={() => onConfirm(src)}>Use photo</button>
+  ),
 }));
 
 const initialState = useStore.getState();
@@ -22,6 +31,7 @@ beforeEach(() => {
   useStore.setState(initialState, true);
   useStore.setState({ hasGeminiApiKey: true });
   extractRecipeFromUrl.mockReset().mockRejectedValue(new RecipeExtractionError(BLOCKED));
+  extractRecipeFromImages.mockReset();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -64,5 +74,24 @@ describe('NewRecipePage URL field', () => {
     expect(screen.queryByText(BLOCKED)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear URL' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /extract recipe/i })).toBeDisabled();
+  });
+});
+
+describe('NewRecipePage photo pages (#277)', () => {
+  it('reads 3 pages with one request, in order, into one draft with page 1 as the cover', async () => {
+    extractRecipeFromImages.mockResolvedValue({ title: 'Two-page stew', steps: ['Brown', 'Simmer'], extractionMethod: 'gemini-vision' });
+    const user = userEvent.setup();
+    const { container } = render(<MemoryRouter><NewRecipePage /></MemoryRouter>);
+
+    const names = ['one', 'two', 'three'];
+    await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, names.map((n) => new File([n], `${n}.jpg`, { type: 'image/jpeg' })));
+    for (let i = 0; i < names.length; i++) await user.click(await screen.findByRole('button', { name: 'Use photo' }));
+    await user.click(screen.getByRole('button', { name: /read 3 pages/i }));
+
+    expect(await screen.findByDisplayValue('Two-page stew')).toBeInTheDocument();
+    expect(extractRecipeFromImages).toHaveBeenCalledTimes(1);
+    const sent = extractRecipeFromImages.mock.calls[0][0] as string[];
+    expect(sent).toEqual(names.map((n) => `data:image/jpeg;base64,${btoa(n)}`));
+    expect(screen.getByAltText('Cover preview')).toHaveAttribute('src', `resized:${sent[0]}`);
   });
 });

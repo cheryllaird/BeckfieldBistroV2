@@ -4,11 +4,14 @@ const getIdToken = vi.fn();
 vi.mock('./firebase', () => ({ auth: { currentUser: { getIdToken: (f?: boolean) => getIdToken(f) } } }));
 
 import {
-  extractRecipeFromImage,
+  extractRecipeFromImages,
   extractRecipeFromUrl,
   CONNECTION_LOST_MESSAGE,
   GEMINI_BUSY_MESSAGE,
   RecipeExtractionError,
+  MAX_BODY_CHARS,
+  TOO_MANY_PAGES_MESSAGE,
+  TOO_MUCH_TO_SEND_MESSAGE,
 } from './recipeExtraction';
 
 beforeEach(() => {
@@ -47,7 +50,7 @@ describe('connection drops during extraction', () => {
 
   it('photo: a rejected fetch says the connection was lost', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Load failed')));
-    await expect(extractRecipeFromImage('data:image/jpeg;base64,AAAA', true)).rejects.toMatchObject({
+    await expect(extractRecipeFromImages(['data:image/jpeg;base64,AAAA'], true)).rejects.toMatchObject({
       message: CONNECTION_LOST_MESSAGE,
     });
   });
@@ -69,7 +72,7 @@ describe('connection drops during extraction', () => {
 describe('server time limits (#275)', () => {
   it('photo: a platform 504 with a non-JSON body says Gemini is busy', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('An error occurred with your deployment\n\nFUNCTION_INVOCATION_TIMEOUT', { status: 504 })));
-    await expect(extractRecipeFromImage('data:image/jpeg;base64,AAAA', true)).rejects.toMatchObject({
+    await expect(extractRecipeFromImages(['data:image/jpeg;base64,AAAA'], true)).rejects.toMatchObject({
       name: 'RecipeExtractionError',
       message: GEMINI_BUSY_MESSAGE,
     });
@@ -81,7 +84,7 @@ describe('server time limits (#275)', () => {
   });
 });
 
-describe('extractRecipeFromImage stages', () => {
+describe('extractRecipeFromImages stages', () => {
   it('reports preparing then reading, with reading before the request is sent', async () => {
     const events: string[] = [];
     const fetchMock = vi.fn().mockImplementation(async () => {
@@ -89,14 +92,110 @@ describe('extractRecipeFromImage stages', () => {
       return new Response(JSON.stringify({ recipe: { title: 'T' } }), { status: 200 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    await extractRecipeFromImage('data:image/jpeg;base64,AAAA', true, (s) => events.push(s)).catch(() => undefined);
+    await extractRecipeFromImages(['data:image/jpeg;base64,AAAA'], true, (s) => events.push(s)).catch(() => undefined);
     expect(events.slice(0, 3)).toEqual(['preparing', 'reading', 'fetch']);
   });
 
   it('works without a stage callback', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Load failed')));
-    await expect(extractRecipeFromImage('data:image/jpeg;base64,AAAA', true)).rejects.toMatchObject({
+    await expect(extractRecipeFromImages(['data:image/jpeg;base64,AAAA'], true)).rejects.toMatchObject({
       message: CONNECTION_LOST_MESSAGE,
+    });
+  });
+});
+
+describe('several pages (#277)', () => {
+  // A fake canvas whose output starts with the page it drew and grows with
+  // quality, so tests can see page order and re-compression.
+  let pageChars: (quality: number) => number;
+  const resizes: number[] = [];
+  beforeEach(() => {
+    resizes.length = 0;
+    pageChars = () => 8;
+    vi.stubGlobal(
+      'Image',
+      class {
+        width = 4000;
+        height = 3000;
+        private source = '';
+        onload: () => void = () => undefined;
+        get src() { return this.source; }
+        set src(v: string) {
+          this.source = v;
+          queueMicrotask(() => this.onload());
+        }
+      },
+    );
+    vi.spyOn(document, 'createElement').mockImplementation(() => {
+      let drawn = '';
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: (img: { src: string }) => { drawn = img.src; } }),
+        toDataURL: (_: string, quality: number) => {
+          resizes.push(quality);
+          const tag = drawn.split(',')[1];
+          return `data:image/jpeg;base64,${tag}${'A'.repeat(Math.max(0, pageChars(quality) - tag.length))}`;
+        },
+      } as unknown as HTMLCanvasElement;
+    });
+  });
+
+  const page = (tag: string, type = 'image/jpeg') => `data:${type};base64,${tag}`;
+  const ok = () => vi.fn().mockResolvedValue(new Response(JSON.stringify({ title: 'Soup' }), { status: 200 }));
+  const sentBody = (fetchMock: ReturnType<typeof vi.fn>) => String((fetchMock.mock.calls[0][1] as RequestInit).body);
+
+  it('sends 3 pages as one request, in the order given', async () => {
+    const fetchMock = ok();
+    vi.stubGlobal('fetch', fetchMock);
+    const recipe = await extractRecipeFromImages([page('UEEx'), page('UEEy', 'image/png'), page('UEEz')], true);
+
+    expect(recipe.title).toBe('Soup');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const { images } = JSON.parse(sentBody(fetchMock)) as { images: { base64: string; mediaType: string }[] };
+    expect(images).toHaveLength(3);
+    expect(images.map((i) => i.base64.slice(0, 4))).toEqual(['UEEx', 'UEEy', 'UEEz']);
+    expect(images.every((i) => i.mediaType === 'image/jpeg')).toBe(true);
+    expect(resizes).toEqual([0.8, 0.8, 0.8]); // multi-page size
+  });
+
+  it('one page keeps the full-size upload', async () => {
+    vi.stubGlobal('fetch', ok());
+    await extractRecipeFromImages([page('UEEx')], true);
+    expect(resizes).toEqual([0.9]);
+  });
+
+  it('refuses a 5th page before sending anything', async () => {
+    const fetchMock = ok();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(extractRecipeFromImages(Array.from({ length: 5 }, () => page('UEEx')), true)).rejects.toThrow(TOO_MANY_PAGES_MESSAGE);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('re-compresses once when the pages are too big, then sends', async () => {
+    pageChars = (q) => (q >= 0.8 ? MAX_BODY_CHARS / 3 : 1000);
+    const fetchMock = ok();
+    vi.stubGlobal('fetch', fetchMock);
+    await extractRecipeFromImages([page('UEEx'), page('UEEy'), page('UEEz'), page('UEE0')], true);
+
+    expect(resizes).toEqual([0.8, 0.8, 0.8, 0.8, 0.7, 0.7, 0.7, 0.7]);
+    expect(sentBody(fetchMock).length).toBeLessThan(MAX_BODY_CHARS);
+  });
+
+  it('still too big after re-compressing: asks the user to remove a page, sends nothing', async () => {
+    pageChars = () => MAX_BODY_CHARS / 2;
+    const fetchMock = ok();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(extractRecipeFromImages([page('UEEx'), page('UEEy'), page('UEEz')], true)).rejects.toThrow(TOO_MUCH_TO_SEND_MESSAGE);
+    expect(resizes.filter((q) => q === 0.7)).toHaveLength(3); // re-compressed exactly once
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('a 413 from the platform shows the same message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Request Entity Too Large\n\nFUNCTION_PAYLOAD_TOO_LARGE', { status: 413 })));
+    await expect(extractRecipeFromImages([page('UEEx')], true)).rejects.toMatchObject({
+      name: 'RecipeExtractionError',
+      message: TOO_MUCH_TO_SEND_MESSAGE,
     });
   });
 });
