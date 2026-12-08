@@ -45,6 +45,27 @@ jobs:
         continue-on-error: true
         run: npm run knip
 
+  # Lints .github/workflows/ (expressions, action inputs, and run: scripts via the
+  # runner's shellcheck). Built from source at a pinned version; the Go checksum
+  # database verifies the module, so no release hash needs maintaining here.
+  actionlint:
+    runs-on: ubuntu-latest
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: false
+
+      - name: Install actionlint
+        run: GOBIN="$RUNNER_TEMP" go install "github.com/rhysd/actionlint/cmd/actionlint@v${ACTIONLINT_VERSION}"
+
+      - name: Lint workflows
+        run: '"$RUNNER_TEMP"/actionlint -color'
+
   # Scans the full git history for committed secrets (keys, tokens, service
   # account JSON). Runs the gitleaks binary directly so it needs no API access.
   secret-scan:
