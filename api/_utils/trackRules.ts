@@ -13,8 +13,7 @@ export const TRACK_EVENTS = {
   display_mode: ['standalone', 'browser'],
 } as const;
 
-export type TrackEvent = keyof typeof TRACK_EVENTS;
-export type TrackValue<E extends TrackEvent = TrackEvent> = (typeof TRACK_EVENTS)[E][number];
+type TrackEvent = keyof typeof TRACK_EVENTS;
 
 export interface TrackCount {
   event: TrackEvent;
@@ -22,8 +21,8 @@ export interface TrackCount {
 }
 
 /** Events one signed-in user may send to one function instance per window. */
-export const TRACK_LIMIT = 30;
-export const TRACK_WINDOW_MS = 60_000;
+const TRACK_LIMIT = 30;
+const TRACK_WINDOW_MS = 60_000;
 
 const ALLOWED_KEYS = ['event', 'value'];
 
