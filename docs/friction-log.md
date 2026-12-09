@@ -29,6 +29,13 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-09: Fake API key in a test fixture tripped the history secret scan
+- **Status:** open
+- **Who:** agent (build-ready, #280)
+- **Task:** scrubber tests for `api/_utils/log.ts` (PR #289)
+- **Friction:** a made-up `AIza…` string in `api/_utils/log.test.ts` matched gitleaks' `gcp-api-key` rule. The fixture is now built at runtime, but `secret-scan` runs `gitleaks git .` over the branch history, so the first commit keeps it red until a human allowlists it or the branch history changes. Agents may not add suppressions themselves.
+- **Suggested fix:** a line in `AGENTS.md` ("assemble fake secrets in tests at runtime, e.g. `['AIza', '…'].join('')`") and/or a reviewed `.gitleaks.toml` allowlist for obviously fake test keys.
+
 ### 2026-12-09: Unparseable vision output crashed the photo path, and no test covered it
 - **Status:** fixed in this PR
 - **Who:** agent (build-ready, #280)
