@@ -3,10 +3,13 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getUser } from './_utils/auth.js';
 import { buildShare, checkShareQuota } from './_utils/shareRules.js';
 import { livePending } from './_utils/pendingExpiry.js';
+import { createLogger } from './_utils/log.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const log = createLogger(req, 'share-recipe');
   const user = await getUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  log.setUser(user.uid, user.email);
 
   const db = getFirestore();
 
@@ -25,7 +28,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const ref = await db.collection('sharedRecipes').add(built.share);
       return res.status(200).json({ id: ref.id });
     } catch (err) {
-      console.error('share-recipe POST error:', err);
+      log.error('POST failed', err);
       return res.status(500).json({ error: 'Failed to send share' });
     }
   }
@@ -40,7 +43,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const shares = livePending(snap.docs.map((d) => ({ id: d.id, ...d.data() })), new Date());
       return res.status(200).json({ shares });
     } catch (err) {
-      console.error('share-recipe GET error:', err);
+      log.error('GET failed', err);
       return res.status(500).json({ error: 'Failed to fetch shares' });
     }
   }
@@ -60,7 +63,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await ref.delete();
       return res.status(200).json({ ok: true });
     } catch (err) {
-      console.error('share-recipe DELETE error:', err);
+      log.error('DELETE failed', err);
       return res.status(500).json({ error: 'Failed to delete share' });
     }
   }

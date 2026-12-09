@@ -29,6 +29,13 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-09: Unparseable vision output crashed the photo path, and no test covered it
+- **Status:** fixed in this PR
+- **Who:** agent (build-ready, #280)
+- **Task:** structured logging for `api/extract-recipe.ts` (#280)
+- **Friction:** a new test for "vision returns bad JSON" hit `TypeError: Cannot read properties of null (reading 'status')`: `visionError` stays `null` on a parse failure and `isRateLimitError(null)` / `isOverloadError(null)` dereference it, so the request 500'd instead of falling back to OCR. The existing tests only covered vision throwing, never vision returning junk. Separately, the issue said "all six `api/` handlers", but there are seven (`migrate-bistro.ts` included), which took a recount to settle.
+- **Suggested fix:** done here (null-safe helpers plus a regression test). Scoping agents could list handlers by `ls api/*.ts` rather than giving a count.
+
 ### 2026-12-08: GitHub release downloads blocked in agent sessions, so tool versions can't be checksum-pinned
 - **Status:** open
 - **Who:** agent (build-ready, #266)

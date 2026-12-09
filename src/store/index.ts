@@ -66,6 +66,7 @@ import {
 } from '../lib/shoppingSync';
 import { categoryKey, defaultCategory, defaultShelf } from '../lib/ingredients';
 import { clearUnsentWrites } from '../lib/unsentWrites';
+import { reportError } from '../lib/errorReporting';
 import {
   byUpdatedAt,
   byUpdatedAtISO,
@@ -309,7 +310,7 @@ function attachDataListeners(bistroId: string, ownUid: string, set: SetState, ge
       applyCollectionSnapshot('recipes', recipes, get().recipes.length, () => {
         const { merged, toResend } = reconcileByRecency(recipes, get().recipes, byUpdatedAtISO);
         set({ recipes: merged });
-        if (toResend.length) toResend.forEach((r) => saveRecipe(bistroId, r).catch(() => {}));
+        if (toResend.length) toResend.forEach((r) => saveRecipe(bistroId, r).catch((e) => reportError(e, 'store.resendRecipe')));
       });
     },
     onMealEntries: (mealEntries) => {
@@ -406,7 +407,7 @@ function attachSessionListeners(
   _unsubscribeAccess = subscribeToBistroAccess(user.uid, (access) => {
     if (access) onAccess(access, set, get);
   });
-  get().refreshInvites().catch(() => {});
+  get().refreshInvites().catch((e) => reportError(e, 'store.refreshInvites'));
 }
 
 function detachSessionListeners() {
@@ -435,7 +436,7 @@ function openLaunchBistro(set: SetState, get: () => Store) {
   _launchScopeSettled = true;
   const target = s.defaultBistroId;
   if (target && target !== (_switchTarget ?? scopeOf(s))) {
-    switchScope(target, true, set, get).catch(() => {});
+    switchScope(target, true, set, get).catch((e) => reportError(e, 'store.switchScope'));
   }
 }
 
@@ -524,7 +525,7 @@ function loseBistro(id: string, set: SetState, get: () => Store) {
   _bistroUnsubs.delete(id);
   const { [id]: lost, ...rest } = get().bistros;
   set({ bistros: rest });
-  clearScopeCache(user.uid, id).catch(() => {});
+  clearScopeCache(user.uid, id).catch((e) => reportError(e, 'store.clearScopeCache'));
   if (get().defaultBistroId === id) {
     set({ defaultBistroId: null });
     saveDefaultBistro(user.uid, null);
@@ -536,7 +537,7 @@ function loseBistro(id: string, set: SetState, get: () => Store) {
       set({ removedFromBistro: lost?.name ?? get().removedFromBistro ?? 'a bistro' });
     }
     // Don't park its data: we just cleared that cache and have lost access.
-    switchScope(user.uid, false, set, get).catch(() => {});
+    switchScope(user.uid, false, set, get).catch((e) => reportError(e, 'store.switchScope'));
   }
 }
 
@@ -564,7 +565,7 @@ async function switchScope(bistroId: string, park: boolean, set: SetState, get: 
   const token = ++_switchToken;
   _switchTarget = bistroId;
   detachDataListeners();
-  if (park && current) saveScopeCache(user.uid, current, pickScopeData(s)).catch(() => {});
+  if (park && current) saveScopeCache(user.uid, current, pickScopeData(s)).catch((e) => reportError(e, 'store.saveScopeCache'));
   const data = await loadScopeCache(user.uid, bistroId);
   if (token !== _switchToken) return; // superseded by a later switch
 
@@ -597,8 +598,10 @@ async function syncLegacyLibrary() {
     for (let round = 0; round < 5; round++) {
       if ((await syncLegacyStep()).done) return;
     }
-  } catch {
-    // Offline or server error: try again next launch.
+  } catch (err) {
+    // Safe to drop: the sync is idempotent and runs again next launch.
+    // Reported in case it fails every time (network errors are skipped).
+    void reportError(err, 'store.syncLegacyLibrary');
   }
 }
 
@@ -884,7 +887,7 @@ export const useStore = create<Store>()(
         } else {
           // resubscribe() ran before Firebase had restored the session, so its
           // invite fetch (which needs an ID token) couldn't go out. Retry now.
-          get().refreshInvites().catch(() => {});
+          get().refreshInvites().catch((e) => reportError(e, 'store.refreshInvites'));
         }
       },
 
@@ -900,7 +903,7 @@ export const useStore = create<Store>()(
           // Open the default bistro straight away rather than attaching to the
           // last one first and switching once its profile has loaded.
           _launchScopeSettled = true;
-          switchScope(target, true, set, get).catch(() => {});
+          switchScope(target, true, set, get).catch((e) => reportError(e, 'store.switchScope'));
         } else {
           attachDataListeners(scopeOf(s)!, s.user.uid, set, get);
         }
@@ -914,6 +917,9 @@ export const useStore = create<Store>()(
         clearUnsentWrites();
         const { user, bistros } = get();
         if (user) {
+          // Reporting is pointless here (the user is signing out, so the report
+          // would be dropped); a cache left behind is only a local copy of data
+          // the user could already see, and is overwritten on next sign-in.
           for (const id of Object.keys(bistros)) clearScopeCache(user.uid, id).catch(() => {});
         }
         if (auth) await firebaseSignOut(auth);
@@ -940,6 +946,10 @@ export const useStore = create<Store>()(
         await deleteAccountOnServer();
         // The account is gone; clear this device the same way as signing out,
         // drop Firestore's offline copy, and reload into the sign-in screen.
+        // Safe to ignore: the account is already deleted on the server and the
+        // reload below drops all signed-in state. Anything left in the offline
+        // cache is this device's copy of the deleted account's own data, and
+        // there's no user left to report as.
         await get().signOut().catch(() => {});
         await clearFirestoreCache().catch(() => {});
         window.location.replace('/');
@@ -1125,7 +1135,7 @@ export const useStore = create<Store>()(
         try {
           await apiLeaveBistro(bistroId);
           if (get().activeBistroId === bistroId) await switchScope(user.uid, false, set, get);
-          clearScopeCache(user.uid, bistroId).catch(() => {});
+          clearScopeCache(user.uid, bistroId).catch((e) => reportError(e, 'store.clearScopeCache'));
         } finally {
           _leaving.delete(bistroId);
         }

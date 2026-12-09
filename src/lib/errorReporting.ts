@@ -1,0 +1,83 @@
+import { auth } from './firebase';
+import { authedFetch, NetworkError } from './apiClient';
+
+// Sends errors from the app to /api/log-client-error (ADR 0025), so the owner
+// can see in the Vercel logs what broke on a user's phone. A report holds only
+// the error's message (500 characters), its stack (2 KB), a fixed context
+// label from our code and an optional tag: never recipe text, props or state.
+// The server scrubs it again before logging.
+//
+// Best-effort and never queued: development and test builds, a signed-out
+// user, an offline device and expected network failures send nothing, and at
+// most 10 reports go out per page load. It never throws.
+
+export const MAX_REPORTS_PER_SESSION = 10;
+const MAX_MESSAGE = 500;
+const MAX_STACK = 2048;
+const MAX_BODY_BYTES = 4000;
+
+/** A Firestore SDK crash the app recovers from by reloading (see recoverIfSdkCrashed). */
+export const SDK_CRASH_TAG = 'firestore-sdk-crash';
+
+let sent = 0;
+
+/** For tests: reset the per-session cap. */
+export function resetErrorReporting(): void {
+  sent = 0;
+}
+
+// Failures of the connection rather than the app: nothing to fix, and they
+// would use up the session's reports.
+function isExpectedNetworkError(err: unknown, message: string): boolean {
+  if (err instanceof NetworkError) return true;
+  const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
+  if (code === 'unavailable' || code === 'auth/network-request-failed') return true;
+  return /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?)$/.test(message);
+}
+
+// Noise the browser raises that isn't an error in our code.
+const IGNORED = [/^Script error\.?$/, /^ResizeObserver loop/];
+
+function describe(err: unknown): { message: string; stack?: string } {
+  if (err instanceof Error) return { message: `${err.name}: ${err.message}`, stack: err.stack };
+  if (typeof err === 'string') return { message: err.slice(0, 200) };
+  // Never serialise other values: a rejected object could be a recipe.
+  return { message: `non-error: ${Object.prototype.toString.call(err)}` };
+}
+
+const byteLength = (s: string) => new TextEncoder().encode(s).length;
+
+/**
+ * Reports an unexpected error. `context` is a short fixed label naming where it
+ * happened (e.g. `store.switchScope`), never data. Fire and forget.
+ */
+export async function reportError(err: unknown, context: string, tag?: string): Promise<void> {
+  try {
+    if (!import.meta.env.PROD) return;
+    if (sent >= MAX_REPORTS_PER_SESSION) return;
+    const { message: rawMessage, stack: rawStack } = describe(err);
+    const bare = err instanceof Error ? err.message : rawMessage;
+    if (isExpectedNetworkError(err, bare) || IGNORED.some((re) => re.test(bare))) return;
+    const user = auth?.currentUser;
+    if (!user) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    const crashTag = `${rawMessage}\n${rawStack ?? ''}`.includes('INTERNAL ASSERTION FAILED') ? SDK_CRASH_TAG : undefined;
+    const message = rawMessage.slice(0, MAX_MESSAGE);
+    let stack = rawStack?.slice(0, MAX_STACK);
+    const body = () => JSON.stringify({ message, context, ...(stack && { stack }), ...((tag ?? crashTag) && { tag: tag ?? crashTag }) });
+    // Multi-byte text can push a report past the server's 4 KB limit; trim the stack.
+    while (stack && byteLength(body()) > MAX_BODY_BYTES) stack = stack.slice(0, Math.floor(stack.length * 0.75));
+
+    sent++;
+    await authedFetch(user, '/api/log-client-error', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: body(),
+      // Survives the reload that follows an SDK crash.
+      keepalive: true,
+    });
+  } catch {
+    // Reporting must never cause an error of its own.
+  }
+}

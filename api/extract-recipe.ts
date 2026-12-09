@@ -25,6 +25,7 @@ import {
   type GeminiCallInfo,
   type Timer,
 } from './_utils/extractionTiming.js';
+import { createLogger, type Logger } from './_utils/log.js';
 
 export const config = {
   api: {
@@ -164,7 +165,8 @@ function stripHtml(html: string): string {
 }
 
 function isRateLimitError(err: unknown): boolean {
-  const e = err as Record<string, unknown>;
+  // Null when vision ran but returned unparseable JSON (no error thrown).
+  const e = (err ?? {}) as Record<string, unknown>;
   const status = (e.status ?? e.httpStatus ?? e.statusCode) as number | undefined;
   const message = err instanceof Error ? err.message : String(err);
   return (
@@ -180,7 +182,8 @@ function isRateLimitError(err: unknown): boolean {
 // a rate limit this is transient and not tied to our quota, so it's worth
 // retrying the same model after a short backoff before giving up.
 function isOverloadError(err: unknown): boolean {
-  const e = err as Record<string, unknown>;
+  // Null when vision ran but returned unparseable JSON (no error thrown).
+  const e = (err ?? {}) as Record<string, unknown>;
   const status = (e.status ?? e.httpStatus ?? e.statusCode) as number | undefined;
   const message = (err instanceof Error ? err.message : String(err)).toLowerCase();
   return (
@@ -278,6 +281,7 @@ async function callGeminiWithRetry(
   parts: (string | Part)[],
   systemInstruction: string,
   remainingMs: () => number,
+  log: Logger,
   onInfo?: (info: GeminiCallInfo) => void,
 ): Promise<string> {
   const PRIMARY = 'gemini-3.1-flash-lite';
@@ -297,13 +301,12 @@ async function callGeminiWithRetry(
     if (backoffsMs[attempt] > 0) await sleep(backoffsMs[attempt]);
     const timeoutMs = nextCallTimeout(remainingMs, PRIMARY_CALL_TIMEOUT_MS);
     attempts = attempt + 1;
-    console.log(`${PRIMARY} attempt ${attempts}/${backoffsMs.length}`);
+    log.info('gemini attempt', { model: PRIMARY, attempt: attempts, of: backoffsMs.length });
     onInfo?.({ model: PRIMARY, attempts });
     try {
       return await generateWithModel(genAI, PRIMARY, parts, systemInstruction, timeoutMs);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(`${PRIMARY} failed: ${message}`);
+      log.error('gemini failed', err, { model: PRIMARY });
       lastPrimaryError = err;
       if (isTimeoutError(err)) break; // hung — don't wait on it again, try the fallback
       if (isOverloadError(err)) {
@@ -323,7 +326,7 @@ async function callGeminiWithRetry(
     // Out of time for the fallback: a quota error still says "quota", not "busy".
     throw isRateLimitError(lastPrimaryError) ? lastPrimaryError : deadline;
   }
-  console.log(`${PRIMARY} unavailable, falling back to ${FALLBACK}`);
+  log.info('gemini fallback', { model: FALLBACK, from: PRIMARY });
   onInfo?.({ model: FALLBACK, attempts: attempts + 1 });
   return generateWithModel(genAI, FALLBACK, parts, systemInstruction, timeoutMs);
 }
@@ -340,6 +343,22 @@ function parseRecipeJson(rawText: string): Record<string, unknown> | null {
     return parsed as Record<string, unknown>;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Why model output didn't parse as JSON, without any of the output itself: the
+ * parser's message can quote the offending text, so only its shape is kept.
+ */
+function jsonParseError(rawText: string): string {
+  const cleaned = rawText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  try {
+    const parsed: unknown = JSON.parse(cleaned);
+    return Array.isArray(parsed) ? 'array' : typeof parsed === 'object' && parsed !== null ? 'none' : `not-object:${typeof parsed}`;
+  } catch (err) {
+    if (!cleaned) return 'empty';
+    const pos = err instanceof Error ? /position (\d+)/.exec(err.message)?.[1] : undefined;
+    return pos ? `syntax-error-at:${pos}` : 'syntax-error';
   }
 }
 
@@ -383,11 +402,14 @@ interface RecordTiming {
 
 async function recordExtractionMethod(
   method: string,
+  log: Logger,
   fallbackReasons: string[] = [],
   timing?: RecordTiming,
 ): Promise<void> {
-  const reasonsLog = fallbackReasons.length ? ` fallbackReasons=${fallbackReasons.join(',')}` : '';
-  console.log(`extract-recipe: extractionMethod=${method}${reasonsLog}`);
+  log.info('extraction method', {
+    extractionMethod: method,
+    ...(fallbackReasons.length ? { fallbackReasons: fallbackReasons.join(',') } : {}),
+  });
   try {
     const db = getFirestore();
     const inc = FieldValue.increment(1);
@@ -411,7 +433,7 @@ async function recordExtractionMethod(
       ),
     ]);
   } catch (err) {
-    console.error('Failed to record extraction metric:', err instanceof Error ? err.message : String(err));
+    log.error('failed to record extraction metric', err);
   }
 }
 
@@ -504,6 +526,7 @@ function sendGeminiError(res: VercelResponse, err: unknown): VercelResponse {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const timer: Timer = createTimer();
+  const log = createLogger(req, 'extract-recipe');
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -520,6 +543,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
   const { uid } = user;
+  log.setUser(uid, user.email);
 
   // Validate request body
   const { base64, mediaType, url } = req.body ?? {};
@@ -546,7 +570,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     apiKey = decryptSecret(encrypted);
   } catch (err) {
-    console.error('Failed to decrypt Gemini API key:', err);
+    log.error('failed to decrypt Gemini API key', err);
     return res.status(500).json({ error: 'Could not read your API key. Please re-enter it in Settings.' });
   }
 
@@ -563,15 +587,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const finish = async (method: string, reasons: string[] = []) => {
     const durationMs = timer.elapsed();
     const ocrCold = kind === 'photo' ? timer.snapshot(kind, method).ocrCold : undefined;
-    await timer.stage('analytics', () => recordExtractionMethod(method, reasons, { durationMs, ocrCold }));
-    console.log(formatTimingLine(timer.snapshot(kind, method)));
+    await timer.stage('analytics', () => recordExtractionMethod(method, log, reasons, { durationMs, ocrCold }));
+    log.info(formatTimingLine(timer.snapshot(kind, method)));
   };
 
   if (hasImage) {
     const resolvedMediaType: SupportedMediaType = SUPPORTED_MEDIA_TYPES.includes(mediaType)
       ? mediaType
       : 'image/jpeg';
-    console.log(`extract-recipe: base64Length=${base64.length} mediaType=${resolvedMediaType}`);
+    log.info('photo received', { base64Length: base64.length, mediaType: resolvedMediaType });
     const imageParts: (string | Part)[] = [
       { inlineData: { mimeType: resolvedMediaType, data: base64 } },
       USER_PROMPT,
@@ -589,19 +613,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } else {
       try {
         const raw = await timer.stage('vision', () =>
-          callGeminiWithRetry(genAI, imageParts, SYSTEM_PROMPT, remainingMs, (i) => timer.gemini('vision', i)),
+          callGeminiWithRetry(genAI, imageParts, SYSTEM_PROMPT, remainingMs, log, (i) => timer.gemini('vision', i)),
         );
         const data = parseRecipeJson(raw);
         if (data) {
           await finish('gemini-vision');
           return res.status(200).json({ ...buildRecipePayload(data, 'Photo Upload'), extractionMethod: 'gemini-vision' });
         }
-        console.error('vision: JSON parse failure — falling back to OCR. Raw:', raw.slice(0, 500));
+        // Model output can contain recipe text: log its length, never the text.
+        log.error('vision: JSON parse failure, falling back to OCR', undefined, { outputLength: raw.length, parseError: jsonParseError(raw) });
         fallbackReasons.push('vision-bad-json');
       } catch (err) {
         visionError = err;
         fallbackReasons.push(`vision-${classifyGeminiError(err)}`);
-        console.error(`vision failed (${isRecitationError(err) ? 'recitation' : 'error'}): ${err instanceof Error ? err.message : String(err)} — falling back to OCR`);
+        log.error('vision failed, falling back to OCR', err, { recitation: isRecitationError(err) });
       }
     }
 
@@ -609,7 +634,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // here with "busy, try again" rather than run into Vercel's 60 s limit.
     if (remainingMs() < MIN_REMAINING_MS) {
       fallbackReasons.push('ocr-deadline');
-      console.log('extract-recipe: deadline reached before OCR');
+      log.info('deadline reached before OCR');
       await finish('failed', fallbackReasons);
       return res.status(503).json({ error: GEMINI_BUSY_MESSAGE });
     }
@@ -621,13 +646,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ocr = await timer.stage('ocr', () => getOcrEngine().recognize(prepared));
       if (ocr.coldWorker !== undefined) timer.ocrCold(ocr.coldWorker);
     } catch (err) {
-      console.error('OCR failed:', err instanceof Error ? err.message : String(err));
+      log.error('OCR failed', err);
     }
     const gate = ocr ? assessOcrQuality(ocr) : { ok: false, reason: 'ocr-crashed' };
 
     if (gate.ok && ocr) {
       const ocrText = ocr.text.trim();
-      console.log(`extract-recipe: ocr confidence=${Math.round(ocr.confidence)} chars=${ocrText.length} columnsReflowed=${ocr.columnsReflowed}`);
+      log.info('ocr result', { confidence: Math.round(ocr.confidence), chars: ocrText.length, columnsReflowed: ocr.columnsReflowed });
 
       // 2a. Structure the OCR TEXT with Gemini — skip when vision already showed
       //     the key is over quota (the same key would just fail again), and when
@@ -636,7 +661,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!isRateLimitError(visionError) && !isRecitationError(visionError)) {
         try {
           const raw = await timer.stage('ocrGemini', () =>
-            callGeminiWithRetry(genAI, [ocrUserPrompt(ocrText)], OCR_SYSTEM_PROMPT, remainingMs, (i) => timer.gemini('ocrGemini', i)),
+            callGeminiWithRetry(genAI, [ocrUserPrompt(ocrText)], OCR_SYSTEM_PROMPT, remainingMs, log, (i) => timer.gemini('ocrGemini', i)),
           );
           const structured = parseRecipeJson(raw);
           if (structured) {
@@ -647,11 +672,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               ocrText: ocrText.slice(0, 15_000),
             });
           }
-          console.error('OCR structuring: JSON parse failure. Raw:', raw.slice(0, 500));
+          log.error('OCR structuring: JSON parse failure', undefined, { outputLength: raw.length, parseError: jsonParseError(raw) });
           fallbackReasons.push('ocrGemini-bad-json');
         } catch (err) {
           fallbackReasons.push(`ocrGemini-${classifyGeminiError(err)}`);
-          console.error(`OCR structuring failed (${isRecitationError(err) ? 'recitation' : 'error'}):`, err instanceof Error ? err.message : String(err));
+          log.error('OCR structuring failed', err, { recitation: isRecitationError(err) });
         }
       }
 
@@ -674,7 +699,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // 3. Neither vision nor OCR could read the photo.
-    console.log(`extract-recipe: vision + OCR both failed (ocr gate: ${gate.reason})`);
+    log.info('vision and OCR both failed', { ocrGate: gate.reason });
     await finish('failed', fallbackReasons);
     if (visionError) return sendGeminiError(res, visionError);
     return res.status(422).json({
@@ -706,7 +731,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       timeoutMs: 5000,
     });
     if (resp.status < 200 || resp.status >= 300) {
-      console.error(`URL fetch error: HTTP ${resp.status}`);
+      log.error('URL fetch failed', undefined, { status: resp.status });
       return failFetch(classifyFetchStatus(resp.status));
     }
     if (!resp.contentType.includes('text/html')) {
@@ -717,13 +742,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     coverImage = extractPageImage(html, resp.url);
     pageText = stripHtml(html);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`URL fetch error: ${msg}`);
+    log.error('URL fetch failed', err);
     return failFetch(classifyFetchError(err));
   }
 
   const hostname = new URL(url).hostname.replace('www.', '');
-  console.log(`extract-recipe: url=${hostname} textLength=${pageText.length}`);
+  log.info('url fetched', { host: hostname, textLength: pageText.length });
   const withCover = (payload: Record<string, unknown>) => ({
     ...payload,
     ...(coverImage && { coverImage }),
@@ -759,15 +783,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       [`The following is text extracted from ${hostname}.\n\n${pageText}\n\n${USER_PROMPT}`],
       SYSTEM_PROMPT,
       remainingMs,
+      log,
     );
     const data = parseRecipeJson(rawText);
     if (data) {
       await finish('url+gemini');
       return res.status(200).json({ ...withCover(buildRecipePayload(data, hostname)), extractionMethod: 'url+gemini' });
     }
-    console.error('URL structuring: JSON parse failure. Raw:', rawText.slice(0, 500));
+    log.error('URL structuring: JSON parse failure', undefined, { outputLength: rawText.length, parseError: jsonParseError(rawText) });
   } catch (err) {
-    console.error(`URL Gemini failed: ${err instanceof Error ? err.message : String(err)}`);
+    log.error('URL Gemini failed', err);
     const reason = `urlGemini-${classifyGeminiError(err)}`;
     // Partial JSON-LD (ingredients but no method) still beats a hard failure.
     if (structured) return returnStructured(reason);
@@ -778,7 +803,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // 3. Gemini returned nothing usable. If we salvaged partial structured data
   //    earlier, return that; otherwise it's a tracked failure.
   if (structured) return returnStructured('urlGemini-bad-json');
-  console.log('extract-recipe: url extraction failed (no JSON-LD, Gemini unparseable)');
+  log.info('url extraction failed (no JSON-LD, Gemini unparseable)');
   await finish('failed', ['urlGemini-bad-json']);
   return res.status(422).json({
     error: 'Could not extract the recipe from that page. Try a different URL or enter it manually.',

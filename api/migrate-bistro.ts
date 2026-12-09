@@ -8,6 +8,7 @@ import {
   type Firestore,
 } from 'firebase-admin/firestore';
 import { getUser } from './_utils/auth.js';
+import { createLogger } from './_utils/log.js';
 import {
   NOT_OURS,
   planLegacySync,
@@ -333,9 +334,11 @@ async function sync(ctx: Ctx) {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const log = createLogger(req, 'migrate-bistro');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const user = await getUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  log.setUser(user.uid, user.email);
 
   const db = getFirestore();
   const userDoc = db.collection('users').doc(user.uid);
@@ -351,7 +354,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const result = req.body?.sync ? await sync(ctx) : await migrate(ctx, user.uid, !!req.body?.restart);
     return res.status(200).json(result);
   } catch (err) {
-    console.error('migrate-bistro error:', err);
+    log.error('request failed', err);
     return res.status(500).json({ error: 'Could not set up your bistro. Please try again.' });
   }
 }

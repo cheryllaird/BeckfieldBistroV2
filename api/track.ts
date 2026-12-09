@@ -3,6 +3,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getUser } from './_utils/auth.js';
 import { createRateLimiter, parseTrack } from './_utils/trackRules.js';
+import { createLogger } from './_utils/log.js';
 
 // POST /api/track — anonymous usage counters (ADR 0022). Body: { event, value },
 // both from the allow-list in trackRules.ts. Each accepted event adds one to
@@ -14,10 +15,13 @@ import { createRateLimiter, parseTrack } from './_utils/trackRules.js';
 const allow = createRateLimiter();
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const log = createLogger(req, 'track');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const user = await getUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  // No log.setUser: counters stay anonymous (ADR 0022), so not even the
+  // hashed uid is logged here.
 
   const count = parseTrack(req.body);
   if (!count) return res.status(400).json({ error: 'Unknown event' });
@@ -41,7 +45,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       db.collection('analytics').doc(`usage-${day}`).set({ counts, total: inc, date: day }, { merge: true }),
     ]);
   } catch (err) {
-    console.error('Failed to record usage count:', err instanceof Error ? err.message : String(err));
+    log.error('failed to record usage count', err);
   }
   return res.status(204).end();
 }

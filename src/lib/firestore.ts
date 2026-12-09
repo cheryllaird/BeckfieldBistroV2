@@ -15,6 +15,7 @@ import type { Recipe, MealEntry, ShoppingItem, PantryItem, SharedRecipe, Categor
 import type { ShoppingItemPatch } from './shoppingSync';
 import type { User } from 'firebase/auth';
 import { authedFetch } from './apiClient';
+import { reportError } from './errorReporting';
 import {
   forgetUnsentWrite,
   readUnsentWrites,
@@ -67,9 +68,10 @@ export function recoverIfSdkCrashed(err: unknown): void {
   setTimeout(() => window.location.reload(), 300);
 }
 
-/** console.error plus fatal-crash detection — used by every write path. */
+/** console.error, a report (ADR 0025) and fatal-crash detection — used by every write path. */
 function logFirestoreError(err: unknown): void {
   console.error(err);
+  void reportError(err, 'firestore.write');
   recoverIfSdkCrashed(err);
 }
 

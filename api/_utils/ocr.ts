@@ -9,6 +9,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import sharp from 'sharp';
 import { createWorker, OEM, PSM, type Worker } from 'tesseract.js';
+import { scrub } from './log.js';
 import { collectLines, reflowColumns, type Line, type TesseractData } from './columnReflow.js';
 import { findFractionCandidates, quarterBox, resolveFraction, typicalDigitWidth, type CandidateWord } from './fractions.js';
 
@@ -91,7 +92,7 @@ class TesseractEngine implements OcrEngine {
           fixed = await recoverFractions(worker, image, data as unknown as FractionPage);
         } catch (err) {
           if (err instanceof RestoreError) throw err;
-          console.error('fraction recovery failed:', err instanceof Error ? err.message : String(err));
+          console.error('fraction recovery failed:', scrub(err instanceof Error ? err.message : String(err)));
         }
         const lines = collectLines(data as unknown as TesseractData);
         const reflowed = reflowColumns(lines);
