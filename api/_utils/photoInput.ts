@@ -1,4 +1,4 @@
-// Validates the photo part of an /api/extract-recipe request body (ADR 0024).
+// Validates the photo part of an /api/extract-recipe request body (ADR 0021).
 //
 // Two shapes are accepted:
 //   - `images: { base64, mediaType }[]` — 1 to MAX_PAGES consecutive pages of

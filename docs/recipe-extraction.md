@@ -121,7 +121,7 @@ the `failed` nodes).
 which have a 1 MiB cap) and **must not be raised globally**. Only the extraction call
 uses the larger sizes above. Vercel refuses request bodies over 4.5 MB before the
 function runs, so the endpoint's `sizeLimit` is `4mb` and the client keeps a set
-under 3.8 MB (ADR 0024).
+under 3.8 MB (ADR 0021).
 
 ---
 
@@ -161,7 +161,7 @@ under 3.8 MB (ADR 0024).
    page's OCR. A page whose OCR throws
    fails the whole read the same way as a single crashed page (gate `ocr-crashed`).
    A RECITATION on vision covers the whole set: the joined text goes to the local
-   parser only (ADR 0010, 0024).
+   parser only (ADR 0010, 0021).
    - **Gate passes:**
      - **`ocr+gemini`** — `callGeminiWithRetry([ocrUserPrompt(text)], OCR_SYSTEM_PROMPT)`,
        **skipped** when `visionError` was a rate‑limit (same key would fail again)

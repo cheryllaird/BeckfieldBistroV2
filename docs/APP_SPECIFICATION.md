@@ -134,7 +134,7 @@ reached. All pages are read together as one recipe; a 5th is refused ("Up to 4
 pages"), and a set too large to send even after re-compressing asks the user to
 remove a page. If the pages can't
 all be read in time, the user is told so, never given a recipe with pages missing
-(ADR 0024).
+(ADR 0021).
 
 The captured photo (page 1 of a multi-page import) becomes the recipe's cover image,
 and a second, leaner copy is kept as the recipe's **original photo** — so the page the text was read from stays

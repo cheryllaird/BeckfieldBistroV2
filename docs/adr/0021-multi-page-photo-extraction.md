@@ -1,4 +1,4 @@
-# 0024. Read a recipe from up to 4 photos in one extraction request
+# 0021. Read a recipe from up to 4 photos in one extraction request
 
 - **Status:** Accepted
 - **Date:** 2026-12-08

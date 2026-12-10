@@ -63,7 +63,7 @@ const RECIPE_JSON_SCHEMA = `{
   "steps": ["string — one entry per numbered step or paragraph in the source method"]
 }`;
 
-// Added before USER_PROMPT when a request sends more than one photo (ADR 0024).
+// Added before USER_PROMPT when a request sends more than one photo (ADR 0021).
 function pagesNote(count: number): string {
   return `The ${count} images are consecutive pages of ONE recipe, in reading order (image 1 is the first page). Read them together and return a single recipe: the ingredients and steps continue from one page to the next.`;
 }
@@ -696,7 +696,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // 2. OCR FALLBACK — transcribe each page deterministically, in order, then
     //    structure the joined text. A RECITATION on vision covers the whole set:
-    //    the joined text only ever reaches the local parser (ADR 0010, 0024).
+    //    the joined text only ever reaches the local parser (ADR 0010, 0021).
     const read = await ocrPages(pages, timer, remainingMs);
     if (read.kind === 'out-of-time') {
       console.log(`extract-recipe: deadline reached during OCR of ${pages.length} page(s)`);
