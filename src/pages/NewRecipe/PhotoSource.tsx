@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Camera, ScanText, Upload, WifiOff } from 'lucide-react';
+import { Camera, Plus, Sparkles, WifiOff } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { ImageCropper } from '../../components/ImageCropper';
 import { CameraCapture } from '../../components/CameraCapture';
@@ -7,6 +7,8 @@ import { generateId } from '../../lib/utils';
 import { MAX_PAGES, TOO_MANY_PAGES_MESSAGE, type ImageExtractionStage } from '../../lib/recipeExtraction';
 import { ExtractionProgress } from './ExtractionProgress';
 import { PageList, type PhotoPage } from './PageList';
+import { SinglePage } from './SinglePage';
+import { AddPageButtons } from './AddPageButtons';
 
 interface Props {
   isOnline: boolean;
@@ -17,9 +19,12 @@ interface Props {
   onPageAdded: () => void;
   /** The page list changed, so an earlier extraction error no longer applies. */
   onPagesChanged: () => void;
-  /** Read the pages, in order, as one recipe. */
+  /** Make one recipe from the pages, in order. */
   onExtract: (dataUrls: string[]) => void;
 }
+
+const CREATE_RECIPE = 'Create recipe';
+const ADD_NEXT_PAGE = 'Add next page';
 
 const readAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -29,7 +34,11 @@ const readAsDataUrl = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-/** New Recipe › Photo: pick or take up to 4 pages of one recipe, crop each, then read them all. */
+/**
+ * New Recipe › Photo. Most recipes are one photo: crop it and tap Create recipe.
+ * A recipe that runs over several pages (up to 4) can add them one by one or
+ * pick them together from the gallery; they all make one recipe.
+ */
 export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded, onPagesChanged, onExtract }: Props) {
   const [pages, setPages] = useState<PhotoPage[]>([]);
   // Photos waiting to be cropped, in the order picked. The first is on screen.
@@ -51,12 +60,18 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
     if (urls.length) setCropQueue((q) => [...q, ...urls]);
   };
 
-  const confirmCrop = (dataUrl: string) => {
+  const addPage = (dataUrl: string) => {
+    const page = { id: generateId(), dataUrl };
     setCropQueue((q) => q.slice(1));
-    setPages((p) => [...p, { id: generateId(), dataUrl }]);
+    setPages((p) => [...p, page]);
     onPageAdded();
     onPagesChanged();
+    return page;
   };
+
+  // The first photo, with no others picked alongside it: cropping it can make the
+  // recipe straight away. Photos picked together have already said "several pages".
+  const offerChoice = pages.length === 0 && cropQueue.length === 1;
 
   const removePage = (id: string) => {
     setPages((p) => p.filter((page) => page.id !== id));
@@ -73,25 +88,20 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
     );
   }
 
-  const galleryInput = (
-    <input type="file" accept="image/*" multiple className="hidden" onChange={handleFiles} disabled={isExtracting} />
+  const pickers = (cameraLabel: string, galleryLabel: string, className?: string) => (
+    <AddPageButtons
+      onCamera={() => setShowCamera(true)}
+      onFiles={handleFiles}
+      disabled={isExtracting}
+      cameraLabel={cameraLabel}
+      galleryLabel={galleryLabel}
+      className={className}
+    />
   );
-  const tileClass = 'aspect-[3/4] flex flex-col rounded-xl border-2 border-dashed border-slate-200';
-  const pickerClass ='flex items-center justify-center gap-1.5 min-h-11 text-sm font-medium rounded-xl border transition-colors';
-  const cameraButton = (label: string, extra = '') => (
-    <button
-      type="button"
-      className={`${pickerClass} bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200 ${extra}`}
-      onClick={() => setShowCamera(true)}
-    >
-      <Camera size={14} /> {label}
-    </button>
-  );
-  const galleryButton = (label: string, extra = '') => (
-    <label className={`${pickerClass} bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200 cursor-pointer ${extra}`}>
-      <Upload size={14} /> {label}
-      {galleryInput}
-    </label>
+  const createButton = (
+    <Button fullWidth onClick={() => onExtract(pages.map((p) => p.dataUrl))}>
+      <Sparkles size={14} /> {pages.length > 1 ? `${CREATE_RECIPE} from ${pages.length} pages` : CREATE_RECIPE}
+    </Button>
   );
 
   return (
@@ -106,7 +116,25 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
         />
       )}
       {cropQueue.length > 0 ? (
-        <ImageCropper key={cropQueue.length} src={cropQueue[0]} onConfirm={confirmCrop} onCancel={() => setCropQueue((q) => q.slice(1))} />
+        <ImageCropper
+          key={`${pages.length}-${cropQueue.length}`}
+          src={cropQueue[0]}
+          onCancel={() => setCropQueue((q) => q.slice(1))}
+          confirmLabel={`Add page ${pages.length + 1}`}
+          onConfirm={(dataUrl) => {
+            const page = addPage(dataUrl);
+            if (offerChoice) onExtract([page.dataUrl]);
+          }}
+          choice={
+            offerChoice
+              ? {
+                  hint: 'Recipe goes over more than one page? Add the next page – they’ll make one recipe.',
+                  primary: { label: CREATE_RECIPE, icon: <Sparkles size={14} /> },
+                  secondary: { label: ADD_NEXT_PAGE, icon: <Plus size={14} />, onConfirm: addPage },
+                }
+              : undefined
+          }
+        />
       ) : isExtracting ? (
         <div className="flex flex-col items-center gap-4 border-2 border-dashed rounded-2xl p-8 border-amber-300 bg-amber-50">
           <ExtractionProgress stage={stage} />
@@ -116,38 +144,40 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
           <Camera size={32} className="text-slate-400" />
           <div className="text-center">
             <p className="text-sm font-medium text-slate-700">Add a recipe photo</p>
-            <p className="text-xs text-slate-400 mt-0.5">Up to {MAX_PAGES} pages. We'll fill in the ingredients and method</p>
+            <p className="text-xs text-slate-400 mt-0.5">We'll fill in the ingredients and method</p>
           </div>
-          <div className="flex gap-2 w-full">
-            {cameraButton('Take photo', 'flex-1')}
-            {galleryButton('From gallery', 'flex-1')}
-          </div>
+          <div className="flex gap-2 w-full">{pickers('Take photo', 'From gallery', 'flex-1')}</div>
         </div>
+      ) : pages.length === 1 ? (
+        <SinglePage
+          page={pages[0]}
+          onRemove={removePage}
+          action={createButton}
+          addControls={pickers('Camera', 'Gallery', 'flex-1')}
+        />
       ) : (
         <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3">
-          <p className="text-xs text-slate-500">
-            {pages.length} of {MAX_PAGES} pages. Add every page of this recipe, in order.
-          </p>
+          <div>
+            <p className="text-sm font-medium text-slate-700">{pages.length} pages · 1 recipe</p>
+            <p className="text-xs text-slate-500">Add each page in order. We'll put them together as one recipe.</p>
+          </div>
           <PageList
             pages={pages}
             onRemove={removePage}
             addTile={
               pages.length < MAX_PAGES ? (
-                <div role="group" aria-label="Add page" className={`${tileClass} justify-center gap-1.5 p-1.5`}>
-                  <p className="text-center text-xs font-medium text-slate-600">Add page</p>
-                  {cameraButton('Camera')}
-                  {galleryButton('Gallery')}
+                <div role="group" aria-label={ADD_NEXT_PAGE} className="aspect-[3/4] flex flex-col justify-center gap-1.5 p-1.5 rounded-xl border-2 border-dashed border-slate-200">
+                  <p className="text-center text-xs font-medium text-slate-600">{ADD_NEXT_PAGE}</p>
+                  {pickers('Camera', 'Gallery')}
                 </div>
               ) : (
-                <div className={`${tileClass} items-center justify-center p-2 text-center text-xs text-slate-400`}>
+                <div className="aspect-[3/4] flex items-center justify-center p-2 rounded-xl border-2 border-dashed border-slate-200 text-center text-xs text-slate-400">
                   {TOO_MANY_PAGES_MESSAGE}
                 </div>
               )
             }
           />
-          <Button fullWidth onClick={() => onExtract(pages.map((p) => p.dataUrl))}>
-            <ScanText size={14} /> {pages.length === 1 ? 'Read recipe' : `Read ${pages.length} pages`}
-          </Button>
+          {createButton}
         </div>
       )}
       {limitNotice && <p className="text-xs text-amber-700">{TOO_MANY_PAGES_MESSAGE}</p>}

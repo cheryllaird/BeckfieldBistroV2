@@ -119,10 +119,15 @@ tries, in order:
    with guidance to take a clearer, well-lit photo of just the ingredients and
    steps, or enter it manually.
 
-A recipe that runs over several pages can be imported from **up to 4 photos**. They
-show as numbered thumbnails in the order picked, each can be removed, and "Add
-page" adds another (camera or gallery, cropped like the first). All pages are read
-together as one recipe; a 5th is refused ("Up to 4 pages"), and a set too large to
+Most recipes are one photo: after cropping it the user taps **Create recipe** and
+extraction starts, with no extra screen. A recipe that runs over several pages can
+be imported from **up to 4 photos**: the cropper's **Add next page** (or picking
+several photos together from the gallery) keeps the photo and lets the user add the
+rest. One photo shows large with Create recipe; two or more show as numbered
+thumbnails, headed "N pages · 1 recipe", in the order picked. Each can be removed,
+and "Add next page" adds another (camera or gallery, cropped like the first). The
+limit is only mentioned once it's reached. All pages are read together as one
+recipe (**Create recipe from N pages**); a 5th is refused ("Up to 4 pages"), and a set too large to
 send even after re-compressing asks the user to remove a page. If the pages can't
 all be read in time, the user is told so, never given a recipe with pages missing
 (ADR 0024).
