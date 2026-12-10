@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Loader } from 'lucide-react';
 import type { Recipe, IngredientSection } from '../../types';
-import { Button } from '../../components/ui/Button';
+import { FloatingActions, FloatingPill } from '../../components/ui/FloatingActions';
 import { Input } from '../../components/ui/Input';
 import { SourceInput } from './SourceInput';
 import { CoverImagePicker } from './CoverImagePicker';
@@ -30,9 +30,11 @@ interface Props {
   onSave: (recipe: Omit<Recipe, 'id' | 'createdAt' | 'updatedAt' | 'userId'>) => void;
   onCancel: () => void;
   isSaving?: boolean;
+  /** Shown just above the floating Save button, where the user is looking. */
+  saveError?: string;
 }
 
-export function RecipeForm({ initial, knownSources, onSave, onCancel, isSaving }: Props) {
+export function RecipeForm({ initial, knownSources, onSave, onCancel, isSaving, saveError }: Props) {
   const [title, setTitle] = useState(initial.title ?? '');
   const [source, setSource] = useState(initial.source ?? '');
   const [sourceUrl, setSourceUrl] = useState(initial.sourceUrl ?? '');
@@ -89,7 +91,8 @@ export function RecipeForm({ initial, knownSources, onSave, onCancel, isSaving }
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    // pb-8 on top of <main>'s pb-28 lets the last field scroll clear of the floating Cancel/Save.
+    <div className="flex flex-col gap-5 pb-8">
       {/* Basic info */}
       <section className="flex flex-col gap-3">
         <Input
@@ -147,19 +150,21 @@ export function RecipeForm({ initial, knownSources, onSave, onCancel, isSaving }
 
       <MethodStepsEditor steps={steps} setSteps={setSteps} />
 
-      {/* Actions */}
-      <div className="flex gap-2 pt-2">
-        <Button variant="secondary" fullWidth onClick={onCancel} disabled={isSaving}>
+      {/* Actions float above the bottom nav, in the same place as the Library's Add recipe pill. */}
+      <FloatingActions
+        above={saveError ? <p role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-2 text-xs text-red-600 shadow-lg">{saveError}</p> : undefined}
+      >
+        <FloatingPill variant="secondary" className="flex-1" onClick={onCancel} disabled={isSaving}>
           Cancel
-        </Button>
-        <Button fullWidth onClick={handleSave} disabled={isSaving}>
+        </FloatingPill>
+        <FloatingPill className="flex-1" onClick={handleSave} disabled={isSaving}>
           {isSaving ? (
-            <><Loader size={14} className="animate-spin" /> Saving…</>
+            <><Loader size={16} className="animate-spin" aria-hidden /> Saving…</>
           ) : (
             'Save recipe'
           )}
-        </Button>
-      </div>
+        </FloatingPill>
+      </FloatingActions>
     </div>
   );
 }
