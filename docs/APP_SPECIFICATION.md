@@ -119,8 +119,25 @@ tries, in order:
    with guidance to take a clearer, well-lit photo of just the ingredients and
    steps, or enter it manually.
 
-The captured photo becomes the recipe's cover image, and a second, leaner copy is
-kept as the recipe's **original photo** — so the page the text was read from stays
+Most recipes are one photo: after cropping it the user taps **Create recipe** and
+extraction starts, with no extra screen. A recipe that runs over several pages can
+be imported from **up to 4 photos**: the cropper's **Add next page** keeps the photo
+and goes straight back to where it came from (the camera reopens, or the photo
+picker), so the user shoots or picks the next page with no choice in between. Each
+next page's cropper offers **Create recipe from N pages** or Add next page again; at
+the 4th page the second choice is **Review pages**. Photos picked together from the
+gallery are added one by one ("Add page N"), and the last one gets the same choice.
+Backing out of the camera or picker shows the pages: one large with Create recipe,
+or two or more as numbered thumbnails headed "N pages · 1 recipe", each removable,
+with "Add next page" (camera or gallery). The limit is only mentioned once it's
+reached. All pages are read together as one recipe; a 5th is refused ("Up to 4
+pages"), and a set too large to send even after re-compressing asks the user to
+remove a page. If the pages can't
+all be read in time, the user is told so, never given a recipe with pages missing
+(ADR 0021).
+
+The captured photo (page 1 of a multi-page import) becomes the recipe's cover image,
+and a second, leaner copy is kept as the recipe's **original photo** — so the page the text was read from stays
 viewable even after the cover is swapped for a picture of the finished dish.
 
 ### 3.3 Faithfulness rules (applies to every AI path)

@@ -1,18 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, useParams } from 'react-router-dom';
-import { ArrowLeft, Camera, Upload, Link, Plus, Loader, WifiOff, X } from 'lucide-react';
+import { ArrowLeft, Upload, Link, Plus, Loader, Sparkles, WifiOff, X } from 'lucide-react';
 import { useStore } from '../../store';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { generateId, sortSourcesByRecentUse } from '../../lib/utils';
 import { NetworkError } from '../../lib/apiClient';
 import { editedFields } from '../../lib/recipeEdits';
-import { extractRecipeFromImage, extractRecipeFromUrl, resizeImage, ORIGINAL_IMAGE_RESIZE, RecipeExtractionError, type ImageExtractionStage } from '../../lib/recipeExtraction';
+import { extractRecipeFromImages, extractRecipeFromUrl, resizeImage, ORIGINAL_IMAGE_RESIZE, RecipeExtractionError, type ImageExtractionStage } from '../../lib/recipeExtraction';
 import type { ImportMeta, Recipe } from '../../types';
 import { RecipeForm } from './RecipeForm';
-import { ExtractionProgress } from './ExtractionProgress';
-import { ImageCropper } from '../../components/ImageCropper';
-import { CameraCapture } from '../../components/CameraCapture';
+import { PhotoSource } from './PhotoSource';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useImportTracking } from './useImportTracking';
 
@@ -49,9 +47,6 @@ export function NewRecipePage() {
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-
-  const [cropSrc, setCropSrc] = useState<string | null>(null);
-  const [showCamera, setShowCamera] = useState(false);
 
   const [draft, setDraft] = useState<Partial<Recipe>>(
     existingRecipe ?? {
@@ -98,17 +93,10 @@ export function NewRecipePage() {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-    const reader = new FileReader();
-    reader.onload = () => setCropSrc(reader.result as string);
-    reader.readAsDataURL(file);
-  };
-
-  const handleCropConfirm = async (croppedDataUrl: string) => {
-    setCropSrc(null);
+  // Reads the picked pages, in order, as one recipe. Page 1 becomes the cover
+  // and the kept original (the other pages aren't stored yet: #279).
+  const handlePhotoExtract = async (pages: string[]) => {
+    const [firstPage] = pages;
     importTracking.begin('photo');
     setStage('preparing');
     setIsExtracting(true);
@@ -116,16 +104,16 @@ export function NewRecipePage() {
     const startedAt = performance.now();
     try {
       const [extracted, resizedDataUrl, originalDataUrl] = await Promise.all([
-        extractRecipeFromImage(croppedDataUrl, hasGeminiApiKey, setStage),
-        resizeImage(croppedDataUrl),
+        extractRecipeFromImages(pages, hasGeminiApiKey, setStage),
+        resizeImage(firstPage),
         // Kept so the source photo stays reachable even after the cover is
         // swapped for a nicer picture of the finished dish.
-        resizeImage(croppedDataUrl, ORIGINAL_IMAGE_RESIZE),
+        resizeImage(firstPage, ORIGINAL_IMAGE_RESIZE),
       ]);
       const { extractionMethod, ...fields } = extracted;
       extractionRef.current = { method: 'photo', extractionMethod, draft: fields };
       setDraft({ ...fields, coverImage: resizedDataUrl, originalImage: originalDataUrl });
-      console.debug(`extract timing: total=${Math.round(performance.now() - startedAt)}ms (crop confirmed to draft set)`);
+      console.debug(`extract timing: total=${Math.round(performance.now() - startedAt)}ms (read tapped to draft set)`);
       setMode('manual');
     } catch (err) {
       setExtractError({
@@ -282,81 +270,30 @@ export function NewRecipePage() {
           <Button fullWidth onClick={handleUrlExtract} disabled={isExtracting || !urlInput.trim() || !isOnline}>
             {isExtracting ? (
               <>
-                <Loader size={14} className="animate-spin" /> Extracting…
+                <Loader size={14} className="animate-spin" /> Creating recipe…
               </>
             ) : (
               <>
-                <Link size={14} /> Extract recipe
+                <Sparkles size={14} /> Create recipe
               </>
             )}
           </Button>
         </div>
       )}
 
-      {/* Upload mode */}
+      {/* Photo mode */}
       {mode === 'upload' && hasGeminiApiKey && (
-        <div className="flex flex-col gap-3 animate-in">
-          {!isOnline && (
-            <div className="flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-500">
-              <WifiOff size={15} className="shrink-0" />
-              Photo extraction requires an internet connection. Switch to Manual to add a recipe offline.
-            </div>
-          )}
-          {isOnline && showCamera && (
-            <CameraCapture
-              onCapture={(dataUrl) => {
-                setShowCamera(false);
-                setCropSrc(dataUrl);
-              }}
-              onCancel={() => setShowCamera(false)}
-            />
-          )}
-          {isOnline && (cropSrc ? (
-            <ImageCropper
-              src={cropSrc}
-              onConfirm={handleCropConfirm}
-              onCancel={() => setCropSrc(null)}
-            />
-          ) : (
-            <div className={[
-              'flex flex-col items-center gap-4 border-2 border-dashed rounded-2xl p-8',
-              isExtracting
-                ? 'border-amber-300 bg-amber-50'
-                : 'border-slate-200',
-            ].join(' ')}>
-              {isExtracting ? (
-                <ExtractionProgress stage={stage} />
-              ) : (
-                <>
-                  <Camera size={32} className="text-slate-400" />
-                  <div className="text-center">
-                    <p className="text-sm font-medium text-slate-700">Add a recipe photo</p>
-                    <p className="text-xs text-slate-400 mt-0.5">We'll fill in the ingredients and method</p>
-                  </div>
-                  <div className="flex gap-2 w-full">
-                    <button
-                      type="button"
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-medium bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-xl border border-amber-200 transition-colors"
-                      onClick={() => setShowCamera(true)}
-                    >
-                      <Camera size={14} /> Take photo
-                    </button>
-                    <label className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-medium bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-xl border border-slate-200 transition-colors cursor-pointer">
-                      <Upload size={14} /> From gallery
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleFileUpload}
-                      />
-                    </label>
-                  </div>
-                </>
-              )}
-            </div>
-          ))}
-          {uploadError && <p className="text-xs text-red-500">{uploadError}</p>}
-        </div>
+        <PhotoSource
+          isOnline={isOnline}
+          isExtracting={isExtracting}
+          stage={stage}
+          error={uploadError}
+          onPageAdded={() => importTracking.begin('photo')}
+          onPagesChanged={() => {
+            if (uploadError) setExtractError(null);
+          }}
+          onExtract={handlePhotoExtract}
+        />
       )}
 
       {/* Form (manual / after extraction) */}

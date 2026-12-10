@@ -44,8 +44,9 @@ as OCR text) — that would circumvent the filter.
 
 | Layer | File | Responsibility |
 |-------|------|----------------|
-| Client wrapper | `src/lib/recipeExtraction.ts` | Resize image, attach auth token, POST to the API, surface errors |
-| Client UI | `src/pages/NewRecipe/index.tsx` | Capture/crop/URL entry, call the wrapper, populate the editable form |
+| Client wrapper | `src/lib/recipeExtraction.ts` | Resize pages, keep the body under the size limit, attach auth token, POST to the API, surface errors |
+| Client UI | `src/pages/NewRecipe/index.tsx`, `PhotoSource.tsx`, `PageList.tsx` | URL entry; capture/crop up to 4 pages as a numbered list; call the wrapper, populate the editable form |
+| Photo input | `api/_utils/photoInput.ts` | Validates `images` (1–4 pages, image types, base64) and the legacy `base64` body |
 | API handler | `api/extract-recipe.ts` | Auth, key decryption, the full method ladders, analytics, response shaping |
 | OCR module | `api/_utils/ocr.ts` | Image preprocessing, Tesseract engine, quality gate |
 | Column reflow | `api/_utils/columnReflow.ts` | Rebuilds reading order of side‑by‑side columns from word boxes |
@@ -67,14 +68,14 @@ There is **one** extraction endpoint: `/api/extract-recipe`. (A former
 
 ```mermaid
 flowchart TD
-    C[Client: NewRecipe page] -->|"resize 2048px q0.9<br/>+ Firebase ID token"| API[/POST /api/extract-recipe/]
+    C[Client: NewRecipe page] -->|"1–4 pages, resized<br/>+ Firebase ID token"| API[/POST /api/extract-recipe/]
     API --> AUTH{Verify token<br/>decrypt Gemini key}
     AUTH -->|photo| P1
     AUTH -->|url| U1
 
     subgraph PHOTO [Photo ladder — vision first]
-        P1[gemini-vision<br/>image → Gemini] -->|ok| R1([return gemini-vision])
-        P1 -->|RECITATION / error / bad JSON| P2[Preprocess + Tesseract OCR<br/>+ column reflow]
+        P1[gemini-vision<br/>all pages → one Gemini call] -->|ok| R1([return gemini-vision])
+        P1 -->|RECITATION / error / bad JSON| P2[Per page, in order: preprocess<br/>+ Tesseract OCR + column reflow;<br/>texts joined]
         P2 --> GATE{OCR quality gate}
         GATE -->|pass, vision was RECITATION| P4
         GATE -->|pass| P3[ocr+gemini<br/>OCR text → Gemini]
@@ -103,9 +104,12 @@ the `failed` nodes).
 
 `src/lib/recipeExtraction.ts`
 
-- **`extractRecipeFromImage(dataUrl, hasApiKey)`** → resizes with
-  `resizeImage(dataUrl, { maxDimension: 2048, quality: 0.9 })`, then POSTs
-  `{ base64, mediaType }`.
+- **`extractRecipeFromImages(dataUrls, hasApiKey, onStage?)`** → 1 to 4 pages of one
+  recipe, in order (more throws "Up to 4 pages"). One page is resized to 2048px q0.9;
+  several to 1600px q0.8 each. If the JSON body is over `MAX_BODY_CHARS` (3.8 MB) the
+  set is re-compressed once at 1280px q0.7; still over → "Too much to send at once;
+  remove a page", and nothing is sent. POSTs `{ images: [{ base64, mediaType }, …] }`.
+  A 413 from the platform shows the same "remove a page" message.
 - **`extractRecipeFromUrl(url, hasApiKey)`** → POSTs `{ url }`.
 - Both attach `Authorization: Bearer <Firebase ID token>` and throw
   `RecipeExtractionError(message)` on non‑2xx, using the server's `error` string.
@@ -115,7 +119,9 @@ the `failed` nodes).
 `resizeImage(dataUrl, { maxDimension = 1568, quality = 0.85 })` is shared: the
 **1568/0.85 default is for cover images** (stored as data URLs inside Firestore docs,
 which have a 1 MiB cap) and **must not be raised globally**. Only the extraction call
-uses 2048/0.9, which stays under the endpoint's 8 MB body limit.
+uses the larger sizes above. Vercel refuses request bodies over 4.5 MB before the
+function runs, so the endpoint's `sizeLimit` is `4mb` and the client keeps a set
+under 3.8 MB (ADR 0021).
 
 ---
 
@@ -126,15 +132,36 @@ uses 2048/0.9, which stays under the endpoint's 8 MB body limit.
 2. Read `users/{uid}/meta/profile.geminiApiKeyEncrypted` and decrypt it
    (`decryptSecret`, `API_KEY_ENCRYPTION_SECRET`). **Keys are per‑user and billed to
    the user — there is no shared server key.** Missing key → 400 asking them to add one.
-3. Branch on `hasImage` (`base64` present) vs `hasUrl` (`url` present).
+3. Validate the photo input with `parsePhotoInput` (`api/_utils/photoInput.ts`):
+   `images` must hold 1–4 `{ base64, mediaType }` pages with a JPEG/PNG/GIF/WebP type
+   and base64 data, else 400. The legacy single `{ base64, mediaType? }` body is still
+   accepted (an unknown type is read as JPEG). `images` wins if both are sent.
+   (Validation runs before the profile read, right after auth.)
+4. Branch on `hasImage` (a valid photo input) vs `hasUrl` (`url` present).
 
 ### 5.2 Photo ladder (vision first)
 1. **`gemini-vision`** — `callGeminiWithRetry(imageParts, SYSTEM_PROMPT)` where
-   `imageParts = [{ inlineData }, USER_PROMPT]`. Parseable JSON → return. A
+   `imageParts = [{ inlineData } per page, in order, (pagesNote(n) when n > 1), USER_PROMPT]`:
+   one call for the whole set. Parseable JSON → return. A
    RECITATION block (or any error, or unparseable output) is caught into `visionError`
    and drops to OCR. The `forceOcr: true` body flag skips this step (debug/rollback).
-2. **OCR** — `preprocessForOcr(buffer)` → `getOcrEngine().recognize(...)` →
-   `assessOcrQuality(ocr)`.
+2. **OCR** — per page, in order: `preprocessForOcr(buffer)` →
+   `getOcrEngine().recognize(...)`; the page texts are joined with a blank line
+   (`combineOcrPages`: confidence weighted by text length) → `assessOcrQuality(ocr)`.
+   A page after the first starts only with `MIN_REMAINING_MS` left, and every page
+   must finish within what's left of `REQUEST_BUDGET_MS` (raced, so a slow page can't
+   run into Vercel's limit and a bare 504). If either fails, a multi-page request ends
+   as **`failed`** 422 "too many pages to read in time" (`ocr-too-many-pages`), never
+   a recipe with pages missing; a single page ends as the 503 "high demand, try
+   again" (`ocr-deadline`). The page is given up on through an `AbortSignal` passed to
+   `recognize`: if it's still queued it is skipped, and if it's running only its own
+   worker is killed (its job rejects, because tesseract.js's `terminate()` alone would
+   leave it hanging), so later requests on the instance don't queue behind it. `preprocessForOcr`
+   refuses images over `MAX_INPUT_PIXELS` (40 MP) before decoding, which fails that
+   page's OCR. A page whose OCR throws
+   fails the whole read the same way as a single crashed page (gate `ocr-crashed`).
+   A RECITATION on vision covers the whole set: the joined text goes to the local
+   parser only (ADR 0010, 0021).
    - **Gate passes:**
      - **`ocr+gemini`** — `callGeminiWithRetry([ocrUserPrompt(text)], OCR_SYSTEM_PROMPT)`,
        **skipped** when `visionError` was a rate‑limit (same key would fail again)
@@ -375,7 +402,7 @@ why each Gemini step that was tried didn't produce the recipe, keyed
 | Step | Reasons |
 |------|---------|
 | `vision` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json`, `forced` (`forceOcr`) |
-| `ocr` | `deadline` (too little time left to start OCR; method is `failed`, status 503) |
+| `ocr` | `deadline` (too little time left to start OCR, or a single page's OCR ran past the budget; method is `failed`, status 503), `too-many-pages` (a multi-page read ran out of time: no time to start a later page, or a page ran past the budget; method is `failed`, status 422) |
 | `ocrGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
 | `urlGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
 | `urlFetch` | `timeout`, `refused`, `http401`/`403`/`429`/`451`/`503`/`404`/`410`, `http4xx`/`http5xx`/`httpother` (any other status), `bad-url`, `not-html`, `error` (the fetch itself failed; method is `failed`) |
@@ -399,7 +426,7 @@ Counters before this was added have no `fallbackReasons`.
   1 hour here, so the buckets are the baseline that lasts.
 
 The client prints `extract timing: …` with `console.debug` only (resize, request, and total from
-crop confirm to draft); nothing is sent anywhere. A dropped connection on photo or URL
+tapping Read to draft); nothing is sent anywhere. A dropped connection on photo or URL
 extraction shows "Connection lost while reading the recipe…", not an API-key message.
 
 **Reading the signal.** A rising `ocr+*` share means vision is being blocked/failing a
@@ -580,7 +607,7 @@ See git history / the PR discussion for the reasoning behind each threshold.
 1. **Every readable input returns something editable.** Do not remove a deterministic
    fallback rung without a replacement.
 2. **Cover‑image resize stays at 1568/0.85.** Larger images overflow the Firestore 1 MiB
-   doc limit; only the extraction upload uses 2048/0.9.
+   doc limit; only the extraction upload uses 2048/0.9 (one page) or 1600/0.8 (several).
 3. **`includeFiles` in `vercel.json` must cover the traineddata + Tesseract runtime**, or
    OCR throws `MODULE_NOT_FOUND` at runtime (build still passes — verify on a preview).
 4. **Gemini keys are per‑user and server‑side only.** Never accept a key from the client

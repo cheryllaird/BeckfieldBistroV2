@@ -25,17 +25,18 @@ import {
   type GeminiCallInfo,
   type Timer,
 } from './_utils/extractionTiming.js';
+import { parsePhotoInput, type PhotoPage } from './_utils/photoInput.js';
 
+// Vercel rejects request bodies over 4.5 MB before the function runs, so the
+// real ceiling is the platform's. The client keeps all pages together under
+// 3.8 MB (src/lib/recipeExtraction.ts); anything bigger gets a 413.
 export const config = {
   api: {
     bodyParser: {
-      sizeLimit: '8mb',
+      sizeLimit: '4mb',
     },
   },
 };
-
-const SUPPORTED_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
-type SupportedMediaType = typeof SUPPORTED_MEDIA_TYPES[number];
 
 const SYSTEM_PROMPT =
   'You are a recipe extraction assistant. When given a recipe — either as an image (from a cookbook, handwritten card, screenshot, or printed page) or as text scraped from a webpage — extract the recipe details and return ONLY a valid JSON object — no markdown, no explanation, no code fences.';
@@ -61,6 +62,11 @@ const RECIPE_JSON_SCHEMA = `{
   ],
   "steps": ["string — one entry per numbered step or paragraph in the source method"]
 }`;
+
+// Added before USER_PROMPT when a request sends more than one photo (ADR 0021).
+function pagesNote(count: number): string {
+  return `The ${count} images are consecutive pages of ONE recipe, in reading order (image 1 is the first page). Read them together and return a single recipe: the ingredients and steps continue from one page to the next.`;
+}
 
 const USER_PROMPT = `Extract the recipe and return a JSON object with exactly these fields:
 
@@ -484,6 +490,74 @@ function jsonLdToRecipe(ld: JsonLdRecipe, source: string): Record<string, unknow
 }
 
 const GEMINI_BUSY_MESSAGE = 'Gemini is experiencing high demand right now. Please try again in a moment.';
+export const TOO_MANY_PAGES_MESSAGE =
+  'There were too many pages to read in time. Try again with fewer pages, or add the rest by hand.';
+
+// Joins per-page OCR results into one, in page order, so the quality gate and
+// the parsers see the whole recipe. Confidence is weighted by text length.
+function combineOcrPages(pages: OcrResult[]): OcrResult {
+  if (pages.length === 1) return pages[0];
+  const weights = pages.map((p) => Math.max(1, p.text.trim().length));
+  const total = weights.reduce((a, b) => a + b, 0);
+  return {
+    text: pages.map((p) => p.text.trim()).join('\n\n'),
+    rawText: pages.map((p) => p.rawText.trim()).join('\n\n'),
+    confidence: pages.reduce((sum, p, i) => sum + p.confidence * weights[i], 0) / total,
+    columnsReflowed: pages.some((p) => p.columnsReflowed),
+    coldWorker: pages[0].coldWorker,
+  };
+}
+
+type OcrPagesResult =
+  | { kind: 'ok'; ocr: OcrResult }
+  | { kind: 'crashed' }
+  | { kind: 'out-of-time' };
+
+// Resolves with `work`, or with OUT_OF_TIME once `ms` have passed, whichever is first.
+const OUT_OF_TIME = Symbol('out-of-time');
+async function withinTime<T>(work: Promise<T>, ms: number): Promise<T | typeof OUT_OF_TIME> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<typeof OUT_OF_TIME>((resolve) => {
+    timer = setTimeout(() => resolve(OUT_OF_TIME), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// OCR every page in order. Each page after the first needs MIN_REMAINING_MS
+// left to start, and every page must finish within what's left of the request
+// budget: a slow page would otherwise run into Vercel's limit and the user
+// would get a bare 504. Either way the whole read stops, so the user never gets
+// a recipe with pages missing. Any page failing fails the read too.
+async function ocrPages(pages: PhotoPage[], timer: Timer, remainingMs: () => number): Promise<OcrPagesResult> {
+  const results: OcrResult[] = [];
+  for (let i = 0; i < pages.length; i++) {
+    if (i > 0 && remainingMs() < MIN_REMAINING_MS) return { kind: 'out-of-time' };
+    try {
+      const giveUp = new AbortController();
+      const page = timer.stage('ocrPreprocess', () => preprocessForOcr(Buffer.from(pages[i].base64, 'base64')))
+        .then((prepared) => timer.stage('ocr', () => getOcrEngine().recognize(prepared, giveUp.signal)));
+      const ocr = await withinTime(page, remainingMs());
+      if (ocr === OUT_OF_TIME) {
+        // Nobody will wait for this page: if it's still queued it is skipped,
+        // and if it's running its worker is killed, so later requests on this
+        // instance don't queue behind it.
+        page.catch(() => undefined);
+        giveUp.abort();
+        return { kind: 'out-of-time' };
+      }
+      if (i === 0 && ocr.coldWorker !== undefined) timer.ocrCold(ocr.coldWorker);
+      results.push(ocr);
+    } catch (err) {
+      console.error(`OCR failed on page ${i + 1}:`, err instanceof Error ? err.message : String(err));
+      return { kind: 'crashed' };
+    }
+  }
+  return { kind: 'ok', ocr: combineOcrPages(results) };
+}
 
 function sendGeminiError(res: VercelResponse, err: unknown): VercelResponse {
   if (isRateLimitError(err)) {
@@ -521,13 +595,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   const { uid } = user;
 
-  // Validate request body
-  const { base64, mediaType, url } = req.body ?? {};
-  const hasImage = typeof base64 === 'string' && base64.length > 0;
+  // Validate request body. Photos come as `images` (1–4 pages) or the legacy
+  // single `base64`; anything malformed is refused before any work is done.
+  const photoInput = parsePhotoInput(req.body);
+  if (photoInput.kind === 'invalid') {
+    return res.status(400).json({ error: photoInput.error });
+  }
+  const pages = photoInput.kind === 'photos' ? photoInput.pages : [];
+  const { url } = req.body ?? {};
+  const hasImage = pages.length > 0;
   const hasUrl = typeof url === 'string' && url.length > 0;
 
   if (!hasImage && !hasUrl) {
-    return res.status(400).json({ error: 'Provide either base64 image data or a url' });
+    return res.status(400).json({ error: 'Provide either images or a url' });
   }
 
   // Each user supplies their own Gemini API key so usage is billed to them,
@@ -568,12 +648,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   };
 
   if (hasImage) {
-    const resolvedMediaType: SupportedMediaType = SUPPORTED_MEDIA_TYPES.includes(mediaType)
-      ? mediaType
-      : 'image/jpeg';
-    console.log(`extract-recipe: base64Length=${base64.length} mediaType=${resolvedMediaType}`);
+    const base64Length = pages.reduce((n, p) => n + p.base64.length, 0);
+    console.log(`extract-recipe: pages=${pages.length} base64Length=${base64Length} mediaTypes=${pages.map((p) => p.mediaType).join(',')}`);
+    // One vision call for the whole set: every page, in order, then the prompt.
     const imageParts: (string | Part)[] = [
-      { inlineData: { mimeType: resolvedMediaType, data: base64 } },
+      ...pages.map((p): Part => ({ inlineData: { mimeType: p.mediaType, data: p.base64 } })),
+      ...(pages.length > 1 ? [pagesNote(pages.length)] : []),
       USER_PROMPT,
     ];
 
@@ -614,15 +694,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(503).json({ error: GEMINI_BUSY_MESSAGE });
     }
 
-    // 2. OCR FALLBACK — transcribe deterministically, then structure the text.
-    let ocr: OcrResult | null = null;
-    try {
-      const prepared = await timer.stage('ocrPreprocess', () => preprocessForOcr(Buffer.from(base64, 'base64')));
-      ocr = await timer.stage('ocr', () => getOcrEngine().recognize(prepared));
-      if (ocr.coldWorker !== undefined) timer.ocrCold(ocr.coldWorker);
-    } catch (err) {
-      console.error('OCR failed:', err instanceof Error ? err.message : String(err));
+    // 2. OCR FALLBACK — transcribe each page deterministically, in order, then
+    //    structure the joined text. A RECITATION on vision covers the whole set:
+    //    the joined text only ever reaches the local parser (ADR 0010, 0021).
+    const read = await ocrPages(pages, timer, remainingMs);
+    if (read.kind === 'out-of-time') {
+      console.log(`extract-recipe: deadline reached during OCR of ${pages.length} page(s)`);
+      if (pages.length === 1) {
+        // One slow page: nothing to remove, so it's the same "busy, try again"
+        // as running out of time before OCR.
+        fallbackReasons.push('ocr-deadline');
+        await finish('failed', fallbackReasons);
+        return res.status(503).json({ error: GEMINI_BUSY_MESSAGE });
+      }
+      fallbackReasons.push('ocr-too-many-pages');
+      await finish('failed', fallbackReasons);
+      return res.status(422).json({ error: TOO_MANY_PAGES_MESSAGE });
     }
+    const ocr = read.kind === 'ok' ? read.ocr : null;
     const gate = ocr ? assessOcrQuality(ocr) : { ok: false, reason: 'ocr-crashed' };
 
     if (gate.ok && ocr) {

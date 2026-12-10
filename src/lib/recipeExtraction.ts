@@ -20,13 +20,22 @@ export const CONNECTION_LOST_MESSAGE =
 export const GEMINI_BUSY_MESSAGE =
   'Gemini is experiencing high demand right now. Please try again in a moment.';
 
+/** Most photos one recipe import can send (matches `MAX_PAGES` in `api/_utils/photoInput.ts`). */
+export const MAX_PAGES = 4;
+export const TOO_MANY_PAGES_MESSAGE = 'Up to 4 pages';
+export const TOO_MUCH_TO_SEND_MESSAGE = 'Too much to send at once; remove a page';
+
+// Vercel refuses request bodies over 4.5 MB and the endpoint's own limit is
+// 4mb, so all pages together stay under this (JSON body, in characters).
+export const MAX_BODY_CHARS = 3_800_000;
+
 /**
  * POSTs to /api/extract-recipe and returns the parsed recipe. A request or
  * response body that fails because the connection dropped (authedFetch's
  * NetworkError, or a TypeError while reading the body) says so, instead of
  * falling through to a generic message that blames the API key.
  */
-async function postExtraction(user: User, body: Record<string, string>): Promise<ExtractedRecipe> {
+async function postExtraction(user: User, body: Record<string, unknown>): Promise<ExtractedRecipe> {
   let response: Response;
   try {
     response = await authedFetch(user, '/api/extract-recipe', {
@@ -38,6 +47,10 @@ async function postExtraction(user: User, body: Record<string, string>): Promise
     if (e instanceof NetworkError || e instanceof TypeError) throw new RecipeExtractionError(CONNECTION_LOST_MESSAGE);
     throw e;
   }
+
+  // The platform refuses an oversized body before our code runs, with a
+  // non-JSON page; the endpoint's own limit answers 413 too.
+  if (response.status === 413) throw new RecipeExtractionError(TOO_MUCH_TO_SEND_MESSAGE);
 
   if (!response.ok) {
     const errBody = await response.json().catch(() => ({}));
@@ -105,8 +118,26 @@ function parseDataUrl(dataUrl: string): { base64: string; mediaType: string } {
 
 export type ImageExtractionStage = 'preparing' | 'reading';
 
-export async function extractRecipeFromImage(
-  dataUrl: string,
+// Upload sizes for extraction. One page keeps the full 2048px/q0.9 that OCR
+// reads best (≲2.7 MB as base64). Several pages are 1600px/q0.8 each so a set
+// fits the body limit. If a set is still too big it is re-compressed once.
+const SINGLE_PAGE_RESIZE: ResizeOptions = { maxDimension: 2048, quality: 0.9 };
+const MULTI_PAGE_RESIZE: ResizeOptions = { maxDimension: 1600, quality: 0.8 };
+const RECOMPRESS_RESIZE: ResizeOptions = { maxDimension: 1280, quality: 0.7 };
+
+async function buildImagesBody(dataUrls: string[], options: ResizeOptions) {
+  const resized = await Promise.all(dataUrls.map((d) => resizeImage(d, options)));
+  const body = { images: resized.map(parseDataUrl) };
+  return { body, size: JSON.stringify(body).length };
+}
+
+/**
+ * Reads one recipe from 1 to 4 photos (consecutive pages, in this order) with
+ * a single request. Throws `TOO_MANY_PAGES_MESSAGE` for more than 4, and
+ * `TOO_MUCH_TO_SEND_MESSAGE` when the pages won't fit even re-compressed.
+ */
+export async function extractRecipeFromImages(
+  dataUrls: string[],
   hasApiKey: boolean,
   onStage?: (stage: ImageExtractionStage) => void
 ): Promise<ExtractedRecipe> {
@@ -116,17 +147,18 @@ export async function extractRecipeFromImage(
   if (!hasApiKey) {
     throw new RecipeExtractionError('Add your Gemini API key in Settings to extract recipes.');
   }
+  if (dataUrls.length > MAX_PAGES) throw new RecipeExtractionError(TOO_MANY_PAGES_MESSAGE);
+  if (dataUrls.length === 0) throw new RecipeExtractionError('Add a recipe photo first.');
 
-  // Resize before sending — big enough for server-side OCR accuracy, small
-  // enough (≲2.7 MB as base64) to stay under the endpoint's 8mb body limit
   onStage?.('preparing');
   const t0 = performance.now();
-  const resized = await resizeImage(dataUrl, { maxDimension: 2048, quality: 0.9 });
-  const { base64, mediaType } = parseDataUrl(resized);
+  let prepared = await buildImagesBody(dataUrls, dataUrls.length === 1 ? SINGLE_PAGE_RESIZE : MULTI_PAGE_RESIZE);
+  if (prepared.size > MAX_BODY_CHARS) prepared = await buildImagesBody(dataUrls, RECOMPRESS_RESIZE);
+  if (prepared.size > MAX_BODY_CHARS) throw new RecipeExtractionError(TOO_MUCH_TO_SEND_MESSAGE);
   const t1 = performance.now();
 
   onStage?.('reading');
-  const recipe = await postExtraction(auth.currentUser, { base64, mediaType });
+  const recipe = await postExtraction(auth.currentUser, prepared.body);
   // Debug timing only: printed to the console, never sent anywhere.
   console.debug(
     `extract timing: resize=${Math.round(t1 - t0)}ms request=${Math.round(performance.now() - t1)}ms`,
