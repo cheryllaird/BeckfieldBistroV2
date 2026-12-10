@@ -29,6 +29,13 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-10: Secret scan failed every branch because of one other branch's old commit
+- **Status:** fixed in #290
+- **Who:** agent (interactive)
+- **Task:** fixing red CI on #290 (floating page actions)
+- **Friction:** the CI `secret-scan` job checks out with `fetch-depth: 0` (every branch) and ran `gitleaks git .` over all of them, so a fake API key written out in full in an old commit on `claude/280-error-reporting` (#289) failed CI on `main` and on unrelated PRs. The log names a commit that isn't in a normal clone, which took a while to trace.
+- **Suggested fix:** done here: `.github/workflows/ci.yml` scans with `--log-opts=HEAD`, so each branch's CI scans only its own history. #289's own CI will still flag its old commit; squash-merging drops it, or the owner can add a `.gitleaksignore` fingerprint.
+
 ### 2026-12-08: GitHub release downloads blocked in agent sessions, so tool versions can't be checksum-pinned
 - **Status:** open
 - **Who:** agent (build-ready, #266)
@@ -156,7 +163,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   `vitest/globals` type, so the config states one convention (explicit imports, as every test does).
 
 ### 2026-11-12: Every open PR conflicts in the friction log once another merges
-- **Status:** fixed in this PR
+- **Status:** fixed in #290
 - **Who:** agent (interactive, steward)
 - **Task:** resolving merge conflicts on open PRs #220, #225 and #226
 - **Friction:** each PR adds its entry to the top of `docs/friction-log.md`, so merging any one
@@ -186,7 +193,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   as embedded repos. Fixing the commit needed a force push (refused), so it took a second
   "drop worktree entries" commit.
 - **Suggested fix:** add `.claude/worktrees/` to `.gitignore` (done in this PR).
-- **Status:** fixed in this PR
+- **Status:** fixed in #290
 
 ### 2026-11-11: Issue asked to supersede a "Vercel analytics plan" that isn't in the repo
 - **Who:** agent (ship-feature)
@@ -228,7 +235,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   `eslint.config.js` only ignores `dist`, so lint then reports 9 errors in generated Workbox
   code. Cost one confused lint run.
 - **Suggested fix:** add `'dev-dist'` to `globalIgnores` in `eslint.config.js`.
-- **Status:** fixed in this PR
+- **Status:** fixed in #290
 
 ### 2026-10-17: Architectural changes merged while the workflow PR was still open
 - **Who:** agent (refreshing the agentic workflow PR)
@@ -250,7 +257,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   project rules.
 - **Suggested fix:** single `AGENTS.md`, imported by `CLAUDE.md`; nightly docs agent checks it
   for drift.
-- **Status:** fixed in this PR
+- **Status:** fixed in #290
 
 ### 2026-10-04: Local Node version differs from the project's
 - **Who:** agent (setting up the agentic workflow)
