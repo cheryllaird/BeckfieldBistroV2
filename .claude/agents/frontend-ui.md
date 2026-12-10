@@ -50,6 +50,7 @@ You are a senior React/TypeScript UI engineer working on **Beckfield Bistro** �
 - **`Card.tsx`** — white rounded container with border and shadow. Props: `padding?`, `onClick?`.
 - **`Badge.tsx`** — small metadata label (e.g. serving size, time).
 - **`Input.tsx`** — search input with optional leading icon and clear button.
+- **`FloatingActions.tsx`** — a page's main action(s), floating centred just above the BottomNav (`FloatingActions` + `FloatingPill`; already portalled). Use it for a page's primary action so it sits in the same place on every page; give the page `pb-8` so its last content scrolls clear. `FLOATING_ACTIONS_BOTTOM` is the shared offset for anything else that floats there (e.g. toasts).
 
 ### Layout (`src/components/layout/`)
 - **`AppLayout.tsx`** — root shell: `Header` + `<main>` + `BottomNav`. All authenticated pages render inside this.

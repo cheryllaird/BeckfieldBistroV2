@@ -305,8 +305,8 @@ export function NewRecipePage() {
             onSave={handleSave}
             onCancel={() => navigate(-1)}
             isSaving={isSaving}
+            saveError={saveError}
           />
-          {saveError && <p className="text-xs text-red-500">{saveError}</p>}
         </>
       )}
 

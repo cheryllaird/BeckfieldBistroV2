@@ -59,5 +59,6 @@ jobs:
           VERCEL_TEAM_ID: team_nguGJQ4bsMOK15vJaLbAPwiY
           FIREBASE_PROJECT_ID: ${{ steps.gcp.outputs.project_id }}
         run: |
-          export GOOGLE_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          GOOGLE_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          export GOOGLE_ACCESS_TOKEN
           node scripts/authorize-preview-domain.mjs

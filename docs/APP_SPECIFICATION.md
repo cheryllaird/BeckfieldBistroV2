@@ -194,6 +194,9 @@ Extraction runs on **each user's own Google Gemini API key**:
   nothing is queued or stored on the device (ADR 0022).
 - **Adding a recipe:** an **Add recipe** button floats centred above the bottom nav and opens
   New Recipe, where the user picks URL, Photo or Manual.
+- **Page actions float in one place:** a page's main action sits in the same spot as Add recipe,
+  centred just above the bottom nav: **Plan this meal** on a recipe, and **Cancel / Save recipe**
+  on the add and edit recipe form (a save error shows just above them). Undo toasts appear there too.
 - **Search:** the library is filterable live by **title, source, or any ingredient
   name** — so "what can I make with aubergine?" is answerable. Search and sort sit in a bar at
   the top of the library that slides away while scrolling down and comes back on any scroll up

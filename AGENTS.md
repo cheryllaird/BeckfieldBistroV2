@@ -40,13 +40,13 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 | UI primitives | `src/components/ui/` | Reuse `Button`, `Card`, `Badge`, `Input` |
 | Layout | `src/components/layout/` | `AppLayout`, `Header`, `BottomNav` |
 | Client services | `src/lib/` | `firestore.ts` (all Firestore reads/writes + listeners), `apiClient.ts` (`authedFetch` for every `api/` call; readable network errors), `bistro.ts`, `account.ts`, `recipeExtraction.ts`, `shoppingSync.ts`, `networkStatus.ts`, `idbStorage.ts`, `usage.ts` (anonymous counters, ADR 0022) |
-| Ingredient engine | `src/lib/ingredients/` | UK names, merge keys, amounts, categories, consolidation (ADR 0009) |
+| Ingredient engine | `src/lib/ingredients/` | UK names, merge keys, amounts, categories, consolidation (ADR 0009); Pantry shelves (`shelves.ts`, ADR 0023) |
 | State | `src/store/index.ts` | Zustand, persisted to IndexedDB |
 | Types | `src/types/index.ts` | Shared domain types |
 | API (server) | `api/*.ts` | Vercel functions; the only place secrets exist |
 | API helpers | `api/_utils/` | `auth.ts`, `safeFetch.ts`, `crypto.ts`, `*Rules.ts`, `accountDeletion.ts`, `pendingExpiry.ts`, `photoInput.ts` (extraction body validation), parsers, OCR |
 | Dev page preview | `preview.html`, `src/dev/` | Dev-only, no sign-in, no Firebase; see Commands |
-| Scripts | `scripts/` | CI helpers, one-off admin scripts (admin ones dry-run by default and are run by a human), and the OCR-only eval (`npm run eval:ocr`, `scripts/ocr-eval/`) |
+| Scripts | `scripts/` | CI helpers (workflow `github-script` logic lives here as tested `.cjs` modules, e.g. `conflict-nudge.cjs`), one-off admin scripts (admin ones dry-run by default and are run by a human), and the OCR-only eval (`npm run eval:ocr`, `scripts/ocr-eval/`) |
 | Security rules | `firestore.rules` | The real access boundary for client data |
 | Tests | `*.test.ts(x)` beside the code | Factories in `src/test/factories.ts`, mocks in `src/lib/__mocks__/` |
 
