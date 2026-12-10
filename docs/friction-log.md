@@ -29,6 +29,13 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-10: Secret scan failed every branch because of one other branch's old commit
+- **Status:** fixed in this PR
+- **Who:** agent (interactive)
+- **Task:** fixing red CI on `claude/kind-sagan-9g7so0` (floating page actions)
+- **Friction:** the CI `secret-scan` job checks out with `fetch-depth: 0` (every branch) and ran `gitleaks git .` over all of them, so a fake API key written out in full in an old commit on `claude/280-error-reporting` (#289) failed CI on `main` and on unrelated PRs. The log names a commit that isn't in a normal clone, which took a while to trace.
+- **Suggested fix:** done here: `.github/workflows/ci.yml` scans with `--log-opts=HEAD`, so each branch's CI scans only its own history. #289's own CI will still flag its old commit; squash-merging drops it, or the owner can add a `.gitleaksignore` fingerprint.
+
 ### 2026-12-08: GitHub release downloads blocked in agent sessions, so tool versions can't be checksum-pinned
 - **Status:** open
 - **Who:** agent (build-ready, #266)
