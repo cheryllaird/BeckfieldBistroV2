@@ -42,7 +42,7 @@ describe('NewRecipePage extraction errors', () => {
 
     await user.click(screen.getByRole('button', { name: 'URL' }));
     await user.type(screen.getByPlaceholderText(/^https:/), 'https://recipes.example.com/soup');
-    await user.click(screen.getByRole('button', { name: /extract recipe/i }));
+    await user.click(screen.getByRole('button', { name: 'Create recipe' }));
     expect(await screen.findByText(BLOCKED)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Photo' }));
@@ -65,7 +65,7 @@ describe('NewRecipePage URL field', () => {
     expect(screen.queryByRole('button', { name: 'Clear URL' })).not.toBeInTheDocument();
 
     await user.type(field, 'https://recipes.example.com/soup');
-    await user.click(screen.getByRole('button', { name: /extract recipe/i }));
+    await user.click(screen.getByRole('button', { name: 'Create recipe' }));
     expect(await screen.findByText(BLOCKED)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Clear URL' }));
@@ -73,7 +73,7 @@ describe('NewRecipePage URL field', () => {
     expect(field).toHaveFocus();
     expect(screen.queryByText(BLOCKED)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear URL' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /extract recipe/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create recipe' })).toBeDisabled();
   });
 });
 

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, useParams } from 'react-router-dom';
-import { ArrowLeft, Upload, Link, Plus, Loader, WifiOff, X } from 'lucide-react';
+import { ArrowLeft, Upload, Link, Plus, Loader, Sparkles, WifiOff, X } from 'lucide-react';
 import { useStore } from '../../store';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -270,11 +270,11 @@ export function NewRecipePage() {
           <Button fullWidth onClick={handleUrlExtract} disabled={isExtracting || !urlInput.trim() || !isOnline}>
             {isExtracting ? (
               <>
-                <Loader size={14} className="animate-spin" /> Extracting…
+                <Loader size={14} className="animate-spin" /> Creating recipe…
               </>
             ) : (
               <>
-                <Link size={14} /> Extract recipe
+                <Sparkles size={14} /> Create recipe
               </>
             )}
           </Button>
