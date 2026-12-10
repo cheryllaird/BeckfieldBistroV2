@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { RecipeForm } from './RecipeForm';
@@ -162,5 +162,17 @@ describe('RecipeForm ingredients and method', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save recipe' }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ steps: ['Add pasta', 'Drain'] }));
+  });
+});
+
+describe('RecipeForm actions', () => {
+  it('floats Cancel and Save above the bottom nav, with a save error just above them', () => {
+    render(
+      <RecipeForm initial={{ title: 'Soup' }} knownSources={[]} onSave={vi.fn()} onCancel={vi.fn()} saveError="Recipe not saved." />,
+    );
+    const bar = screen.getByTestId('floating-actions');
+    expect(within(bar).getByRole('button', { name: 'Save recipe' })).toBeInTheDocument();
+    expect(within(bar).getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+    expect(within(bar).getByRole('alert')).toHaveTextContent('Recipe not saved.');
   });
 });

@@ -43,6 +43,18 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Friction:** a new test for "vision returns bad JSON" hit `TypeError: Cannot read properties of null (reading 'status')`: `visionError` stays `null` on a parse failure and `isRateLimitError(null)` / `isOverloadError(null)` dereference it, so the request 500'd instead of falling back to OCR. The existing tests only covered vision throwing, never vision returning junk. Separately, the issue said "all six `api/` handlers", but there are seven (`migrate-bistro.ts` included), which took a recount to settle.
 - **Suggested fix:** done here (null-safe helpers plus a regression test). Scoping agents could list handlers by `ls api/*.ts` rather than giving a count.
 
+### 2026-12-08: Nightly build subagent can't run `security-reviewer` or Playwright
+- **Status:** open
+- **Who:** agent (build-ready, nightly)
+- **Task:** building #277 (multi-photo import), which touches `api/extract-recipe.ts`
+- **Friction:** the build ran as a nested subagent with no tool to spawn subagents, so the
+  `security-reviewer` step that `ship-feature` requires for `api/` changes had to be done by hand
+  against `.claude/agents/security-reviewer.md`. The "check at phone width with Playwright" step
+  also failed: no Playwright package is installed (only a system Chrome), so the multi-page UI
+  was checked by component tests only.
+- **Suggested fix:** have `build-ready` run `security-reviewer` from the top-level session after
+  each build subagent returns, and add `playwright` (or `@playwright/test`) as a devDependency
+  with a `npm run preview:shot -- new-recipe` script that screenshots `/preview.html` at 390px.
 ### 2026-12-08: GitHub release downloads blocked in agent sessions, so tool versions can't be checksum-pinned
 - **Status:** open
 - **Who:** agent (build-ready, #266)

@@ -40,7 +40,7 @@ vi.mock('./_utils/safeFetch.js', async (importOriginal) => ({
   safeFetchText: (...args: unknown[]) => safeFetchText(...args),
 }));
 
-import handler, { PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS } from './extract-recipe';
+import handler, { PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS, TOO_MANY_PAGES_MESSAGE } from './extract-recipe';
 import { UnsafeUrlError } from './_utils/safeFetch';
 import { BAD_URL_MESSAGE, BLOCKED_SITE_MESSAGE } from './_utils/fetchErrors';
 
@@ -237,7 +237,190 @@ describe('extract-recipe time budget (#275)', () => {
   });
 });
 
-function callUrl(url = 'https://recipes.example.com/soup') {
+function callBody(body: Record<string, unknown>) {
+  const res = makeRes();
+  const req = { method: 'POST', headers: { authorization: 'Bearer good' }, body } as unknown as VercelRequest;
+  return handler(req, res as unknown as VercelResponse).then(() => res);
+}
+
+const PAGES = [
+  { base64: 'cGFnZTE=', mediaType: 'image/jpeg' },
+  { base64: 'cGFnZTI=', mediaType: 'image/png' },
+  { base64: 'cGFnZTM=', mediaType: 'image/webp' },
+];
+const pageText = (n: number) => `Page ${n}\nIngredients\n${n} onion\nMethod\n${n}. Boil`;
+// recognize() is mocked with preprocessForOcr as identity, so it receives the page bytes.
+const recognizePages = () => recognize.mockImplementation(async (buf: Buffer) => {
+  const n = Number(buf.toString().replace('page', ''));
+  return { text: pageText(n), rawText: pageText(n), confidence: 90, columnsReflowed: false, coldWorker: n === 1 };
+});
+
+describe('extract-recipe multi-page photos (#277)', () => {
+  let clock: number;
+  beforeEach(() => {
+    getUser.mockReset().mockResolvedValue({ uid: 'u1', email: '', name: 'x' });
+    setDoc.mockReset().mockResolvedValue(undefined);
+    generateContent.mockReset();
+    getGenerativeModel.mockReset();
+    recognize.mockReset();
+    clock = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('sends every page, in order, in one vision call and returns one recipe', async () => {
+    generateContent.mockResolvedValue(geminiText(RECIPE_JSON));
+    const res = await callBody({ images: PAGES });
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ title: 'Soup', extractionMethod: 'gemini-vision' });
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    const parts = generateContent.mock.calls[0][0] as unknown[];
+    const inline = parts.filter((p): p is { inlineData: { mimeType: string; data: string } } => typeof p === 'object');
+    expect(inline.map((p) => [p.inlineData.data, p.inlineData.mimeType])).toEqual(PAGES.map((p) => [p.base64, p.mediaType]));
+    expect(parts.slice(0, 3)).toEqual(inline); // pages first, then the prompt text
+    expect(parts.some((p) => typeof p === 'string' && p.includes('3 images are consecutive pages'))).toBe(true);
+  });
+
+  it('a single page gets no multi-page note', async () => {
+    generateContent.mockResolvedValue(geminiText(RECIPE_JSON));
+    await callBody({ images: [PAGES[0]] });
+    const parts = generateContent.mock.calls[0][0] as unknown[];
+    expect(parts.some((p) => typeof p === 'string' && p.includes('consecutive pages'))).toBe(false);
+  });
+
+  it.each([
+    ['empty images', { images: [] }],
+    ['more than 4 images', { images: [...PAGES, ...PAGES] }],
+    ['a non-image mediaType', { images: [PAGES[0], { base64: 'aGVsbG8=', mediaType: 'text/html' }] }],
+    ['data that is not base64', { images: [{ base64: 'not base64!', mediaType: 'image/jpeg' }] }],
+  ])('returns 400 for %s, before any Gemini call or analytics write', async (_, body) => {
+    const res = await callBody(body);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(generateContent).not.toHaveBeenCalled();
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  it('still requires sign-in before validating', async () => {
+    getUser.mockResolvedValue(null);
+    const res = await callBody({ images: PAGES });
+    expect(res.status).toHaveBeenCalledWith(401);
+  });
+
+  it('the legacy single { base64 } body still works', async () => {
+    generateContent.mockResolvedValue(geminiText(RECIPE_JSON));
+    const res = await callBody({ base64: 'aGVsbG8=' });
+    expect(res.status).toHaveBeenCalledWith(200);
+    const parts = generateContent.mock.calls[0][0] as { inlineData?: { mimeType: string; data: string } }[];
+    expect(parts[0].inlineData).toEqual({ mimeType: 'image/jpeg', data: 'aGVsbG8=' });
+  });
+
+  it('RECITATION on vision makes exactly one Gemini call: every page is OCRed in order for the local parser (ADR 0010)', async () => {
+    generateContent.mockRejectedValue(new Error('Candidate was blocked due to RECITATION'));
+    recognizePages();
+    const res = await callBody({ images: PAGES });
+
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    expect(recognize).toHaveBeenCalledTimes(3);
+    expect(res.status).toHaveBeenCalledWith(200);
+    const body = res.json.mock.calls[0][0] as { extractionMethod: string; ocrText: string };
+    expect(body.extractionMethod).toBe('ocr+local');
+    expect(body.ocrText).toBe([1, 2, 3].map(pageText).join('\n\n'));
+    const [, lifetime] = setDoc.mock.calls[0];
+    expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 } });
+    expect(lifetime.ocrCold).toEqual({ inc: 1 }); // page 1's worker state
+  });
+
+  it('a non-RECITATION vision failure allows one OCR + Gemini call on the joined text', async () => {
+    generateContent
+      .mockRejectedValueOnce(new Error('something broke'))
+      .mockResolvedValueOnce(geminiText(RECIPE_JSON));
+    recognizePages();
+    const res = await callBody({ images: PAGES });
+
+    expect(generateContent).toHaveBeenCalledTimes(2);
+    const ocrPrompt = String((generateContent.mock.calls[1][0] as unknown[])[0]);
+    expect(ocrPrompt).toContain([1, 2, 3].map(pageText).join('\n\n'));
+    expect(res.json.mock.calls[0][0]).toMatchObject({ extractionMethod: 'ocr+gemini' });
+  });
+
+  it('runs out of time between pages: a clear "too many pages" error, never a partial recipe', async () => {
+    generateContent.mockImplementation(async () => { clock += 5_000; throw new Error('Candidate was blocked due to RECITATION'); });
+    recognize.mockImplementation(async (buf: Buffer) => {
+      clock += 16_000; // slow cold pages
+      const n = Number(buf.toString().replace('page', ''));
+      return { text: pageText(n), rawText: pageText(n), confidence: 90, columnsReflowed: false };
+    });
+    const res = await callBody({ images: PAGES });
+
+    expect(recognize).toHaveBeenCalledTimes(2); // 37 s used: no time to start page 3
+    expect(res.status).toHaveBeenCalledWith(422);
+    expect(res.json).toHaveBeenCalledWith({ error: TOO_MANY_PAGES_MESSAGE });
+    const [, lifetime] = setDoc.mock.calls[0];
+    expect(lifetime.counts).toEqual({ failed: { inc: 1 } });
+    expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-too-many-pages': { inc: 1 } });
+  });
+
+  it('a page that runs past the budget stops the read with "too many pages" and drops the busy worker', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      generateContent.mockImplementation(async () => { clock += 5_000; throw new Error('Candidate was blocked due to RECITATION'); });
+      recognize
+        .mockImplementationOnce(async () => { clock += 5_000; return { text: pageText(1), rawText: pageText(1), confidence: 90, columnsReflowed: false }; })
+        .mockImplementationOnce(() => new Promise(() => undefined)); // page 2 never finishes
+      const pending = callBody({ images: PAGES });
+
+      await vi.advanceTimersByTimeAsync(REQUEST_BUDGET_MS - 10_000 - 1);
+      const signal = recognize.mock.calls[1][1] as AbortSignal;
+      expect(signal.aborted).toBe(false); // still within budget
+      await vi.advanceTimersByTimeAsync(1);
+      const res = await pending;
+
+      expect(recognize).toHaveBeenCalledTimes(2);
+      expect(signal.aborted).toBe(true); // the page is given up on, so its worker is freed
+      expect(res.status).toHaveBeenCalledWith(422);
+      expect(res.json).toHaveBeenCalledWith({ error: TOO_MANY_PAGES_MESSAGE });
+      const [, lifetime] = setDoc.mock.calls[0];
+      expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-too-many-pages': { inc: 1 } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a single page that runs past the budget gets "busy, try again", not "too many pages"', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      generateContent.mockImplementation(async () => { clock += 5_000; throw new Error('Candidate was blocked due to RECITATION'); });
+      recognize.mockImplementationOnce(() => new Promise(() => undefined));
+      const pending = callBody({ images: PAGES.slice(0, 1) });
+      await vi.advanceTimersByTimeAsync(REQUEST_BUDGET_MS);
+      const res = await pending;
+
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(res.json.mock.calls[0][0].error).toMatch(/high demand/);
+      const [, lifetime] = setDoc.mock.calls[0];
+      expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-deadline': { inc: 1 } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a page whose OCR crashes fails the read rather than dropping that page', async () => {
+    generateContent.mockRejectedValue(new Error('Candidate was blocked due to RECITATION'));
+    recognize
+      .mockResolvedValueOnce({ text: pageText(1), rawText: pageText(1), confidence: 90, columnsReflowed: false })
+      .mockRejectedValueOnce(new Error('tesseract crashed'));
+    const res = await callBody({ images: PAGES });
+
+    expect(recognize).toHaveBeenCalledTimes(2);
+    expect(res.status).toHaveBeenCalledWith(422);
+    expect(res.json.mock.calls[0][0]).not.toHaveProperty('title');
+  });
+});
+
+function callUrl(url ='https://recipes.example.com/soup') {
   const res = makeRes();
   const req = {
     method: 'POST',

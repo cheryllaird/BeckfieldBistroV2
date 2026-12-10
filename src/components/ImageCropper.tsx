@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useLayoutEffect } from 'react';
+import { useRef, useState, useCallback, useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from 'lucide-react';
 import { Button } from './ui/Button';
@@ -19,10 +19,25 @@ interface DragState {
   startCrop: CropRect;
 }
 
+/**
+ * Two ways to confirm the crop, e.g. "Create recipe" (primary) or "Add next
+ * page" (secondary). Cancel then moves to a close button at the top.
+ */
+export interface CropChoice {
+  hint?: string;
+  primary: { label: string; icon?: ReactNode };
+  /** Omit when there's only one way forward (e.g. the last page allowed). */
+  secondary?: { label: string; icon?: ReactNode; onConfirm: (croppedDataUrl: string) => void };
+}
+
 interface Props {
   src: string;
+  /** Called by the confirm button, or by the primary choice when `choice` is set. */
   onConfirm: (croppedDataUrl: string) => void;
   onCancel: () => void;
+  /** Label for the single confirm button (default "Accept"). Ignored with `choice`. */
+  confirmLabel?: string;
+  choice?: CropChoice;
 }
 
 const MIN_PCT = 10;
@@ -35,7 +50,7 @@ const CORNERS = [
   { id: 'se' as const, style: { bottom: -8, right: -8 }, cursor: 'se-resize' },
 ];
 
-export function ImageCropper({ src, onConfirm, onCancel }: Props) {
+export function ImageCropper({ src, onConfirm, onCancel, confirmLabel = 'Accept', choice }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -94,7 +109,7 @@ export function ImageCropper({ src, onConfirm, onCancel }: Props) {
     dragRef.current = null;
   }, []);
 
-  const applyCrop = () => {
+  const applyCrop = (done: (croppedDataUrl: string) => void = onConfirm) => {
     const img = imgRef.current;
     if (!img) return;
     const nw = img.naturalWidth;
@@ -115,7 +130,7 @@ export function ImageCropper({ src, onConfirm, onCancel }: Props) {
       canvas.width,
       canvas.height
     );
-    onConfirm(canvas.toDataURL('image/jpeg', 0.92));
+    done(canvas.toDataURL('image/jpeg', 0.92));
   };
 
   // The image area uses a CSS grid wrapper so the containerRef div
@@ -123,9 +138,19 @@ export function ImageCropper({ src, onConfirm, onCancel }: Props) {
   // This ensures crop percentages map correctly to displayed image pixels.
   const ui = (
     <div className="fixed inset-0 z-[200] bg-black flex flex-col overflow-hidden">
-      <p className="shrink-0 text-white/70 text-xs text-center py-2">
-        Drag handles to crop
-      </p>
+      <div className="shrink-0 relative flex items-center justify-center min-h-11">
+        <p className="text-white/70 text-xs text-center">Drag handles to crop</p>
+        {choice && (
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Cancel"
+            className="absolute right-0 top-0 w-11 h-11 flex items-center justify-center text-white/80 hover:text-white"
+          >
+            <X size={20} />
+          </button>
+        )}
+      </div>
 
       {/* grid wrapper: centres the container and lets it shrink to image size */}
       <div
@@ -146,7 +171,7 @@ export function ImageCropper({ src, onConfirm, onCancel }: Props) {
             style={{
               display: 'block',
               maxWidth: '100vw',
-              maxHeight: 'calc(100dvh - 8rem)',
+              maxHeight: choice ? 'calc(100dvh - 13rem)' : 'calc(100dvh - 8rem)',
               width: 'auto',
               height: 'auto',
             }}
@@ -189,14 +214,28 @@ export function ImageCropper({ src, onConfirm, onCancel }: Props) {
       </div>
 
       {/* Action buttons */}
-      <div className="shrink-0 flex gap-3 px-6 py-4">
-        <Button variant="secondary" fullWidth onClick={onCancel}>
-          <X size={14} /> Cancel
-        </Button>
-        <Button fullWidth onClick={applyCrop}>
-          <Check size={14} /> Accept
-        </Button>
-      </div>
+      {choice ? (
+        <div className="shrink-0 flex flex-col gap-2 px-6 pt-3 pb-4">
+          {choice.hint && <p className="text-white/70 text-xs text-center">{choice.hint}</p>}
+          <Button fullWidth onClick={() => applyCrop()}>
+            {choice.primary.icon} {choice.primary.label}
+          </Button>
+          {choice.secondary && (
+            <Button variant="secondary" fullWidth onClick={() => applyCrop(choice.secondary?.onConfirm)}>
+              {choice.secondary.icon} {choice.secondary.label}
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="shrink-0 flex gap-3 px-6 py-4">
+          <Button variant="secondary" fullWidth onClick={onCancel}>
+            <X size={14} /> Cancel
+          </Button>
+          <Button fullWidth onClick={() => applyCrop()}>
+            <Check size={14} /> {confirmLabel}
+          </Button>
+        </div>
+      )}
     </div>
   );
 

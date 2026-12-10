@@ -48,6 +48,7 @@ Not needed for: bug fixes, UI tweaks, refactors that keep behaviour and structur
 | [0018](0018-ko-fi-donation-panel.md) | Embed Ko-fi's donation panel, loaded only on request | Accepted |
 | [0019](0019-outbox-for-writes-refused-by-a-crashed-sdk.md) | Keep a device-local outbox for writes a crashed Firestore SDK refused | Accepted |
 | [0020](0020-keep-agent-prs-mergeable.md) | Nudge watching agents when main moves, with a nightly sweep as backstop | Accepted |
+| [0021](0021-multi-page-photo-extraction.md) | Read a recipe from up to 4 photos in one extraction request | Accepted |
 | [0022](0022-anonymous-usage-counters.md) | Count feature use anonymously through `/api/track`, dropping events while offline | Accepted |
 | [0023](0023-pantry-shelves.md) | Group Pantry items by a derived shelf | Accepted |
 | [0025](0025-structured-logs-and-client-error-reporting.md) | Report client errors to `/api/log-client-error` and log every API call as scrubbed JSON | Accepted |
