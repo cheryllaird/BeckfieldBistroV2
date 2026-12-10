@@ -4,6 +4,7 @@ import { ArrowLeft, Clock, Users, CalendarPlus } from 'lucide-react';
 import { useStore } from '../../store';
 import { useSwipeNavigate } from '../../hooks/useSwipeNavigate';
 import { Button } from '../../components/ui/Button';
+import { FloatingActions, FloatingPill } from '../../components/ui/FloatingActions';
 import { PlanDateModal } from './PlanDateModal';
 import { ShareModal } from './ShareModal';
 import { ImageViewerModal } from './ImageViewerModal';
@@ -56,7 +57,8 @@ export function RecipeDetailPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col gap-0 animate-in">
+    // pb-8 on top of <main>'s pb-28 lets the last content scroll clear of the Plan this meal pill.
+    <div className="flex-1 flex flex-col gap-0 pb-8 animate-in">
       <RecipeHero
         recipe={recipe}
         onEdit={() => navigate(`/recipes/${recipe.id}/edit`)}
@@ -80,18 +82,6 @@ export function RecipeDetailPage() {
             <Clock size={11} /> {recipe.totalTime}
           </span>
         )}
-      </div>
-
-      {/* Action row */}
-      <div className="flex gap-2 mb-5">
-        <Button
-          variant="primary"
-          size="md"
-          onClick={() => setPlanModalOpen(true)}
-          className="flex-1"
-        >
-          <CalendarPlus size={14} /> Plan this meal
-        </Button>
       </div>
 
       {/* Tabs */}
@@ -133,6 +123,15 @@ export function RecipeDetailPage() {
           <ArrowLeft size={15} /> Back to library
         </Button>
       </div>
+
+      {!planModalOpen && !shareModalOpen && !viewingImage && (
+        <FloatingActions>
+          <FloatingPill onClick={() => setPlanModalOpen(true)}>
+            <CalendarPlus size={18} strokeWidth={2.5} aria-hidden />
+            Plan this meal
+          </FloatingPill>
+        </FloatingActions>
+      )}
 
       {planModalOpen && (
         <PlanDateModal

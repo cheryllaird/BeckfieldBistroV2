@@ -154,4 +154,13 @@ describe('RecipeDetailPage', () => {
     expect(screen.getByText('Library page')).toBeInTheDocument();
     confirmSpy.mockRestore();
   });
+
+  it('floats Plan this meal above the bottom nav, where the Library puts Add recipe', async () => {
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1' })] });
+    renderPage();
+    const bar = screen.getByTestId('floating-actions');
+    await userEvent.click(within(bar).getByRole('button', { name: 'Plan this meal' }));
+    // The pill steps aside while the plan dialog is open.
+    expect(screen.queryByTestId('floating-actions')).not.toBeInTheDocument();
+  });
 });
