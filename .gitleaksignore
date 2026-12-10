@@ -1,0 +1,7 @@
+# Known false positives. Each line is a gitleaks fingerprint (commit:file:rule:line).
+# An entry is only for a value that is fake: say what it is and why it's safe.
+
+# Fake Gemini key "AIzaSyD-1234567890abc..." written out in full in a test fixture of
+# an early commit on PR #289; the file now assembles it at runtime (api/_utils/log.test.ts).
+67fad3c76d5e9b2db2bc1ed82ea864d4bf5d1e5a:api/_utils/log.test.ts:gcp-api-key:11
+67fad3c76d5e9b2db2bc1ed82ea864d4bf5d1e5a:api/_utils/log.test.ts:gcp-api-key:21

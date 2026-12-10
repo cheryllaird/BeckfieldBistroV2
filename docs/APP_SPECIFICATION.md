@@ -542,6 +542,13 @@ appears on another without manual refresh. The functional guarantees:
   invalid.
 - The app is installable to the home screen and runs standalone, updating itself in
   the background.
+- **Errors reach the owner:** unexpected errors on the device (a crash while drawing a
+  page, uncaught errors, failed saves, failed background tasks) are sent to
+  `POST /api/log-client-error` as a short message and stack, with no recipe content,
+  and written to the server's short-lived logs under a pseudonymous ID. A crash while
+  drawing a page shows a "Something went wrong" screen with a Reload button instead of
+  a blank page. Reports are best-effort: none are sent offline or signed out, network
+  failures aren't reported, at most 10 go per launch, and nothing is queued (ADR 0025).
 
 ---
 

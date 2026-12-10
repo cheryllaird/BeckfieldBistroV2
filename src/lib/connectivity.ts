@@ -1,4 +1,5 @@
 import { ensureFirestoreOnline, flushPendingWrites, recoverIfSdkCrashed } from './firestore';
+import { reportError } from './errorReporting';
 
 // Keeps the Firestore realtime connection alive across the lifecycle events that
 // routinely put a mobile PWA to sleep.
@@ -54,8 +55,17 @@ export function startConnectivityManager(): () => void {
   // unhandled rejections rather than through any of our own catch handlers.
   // Detect them here and restart the app (see recoverIfSdkCrashed) — without
   // this, sync stays silently dead until the user force-closes the app.
-  const onWindowError = (e: ErrorEvent) => recoverIfSdkCrashed(e.error ?? e.message);
-  const onUnhandledRejection = (e: PromiseRejectionEvent) => recoverIfSdkCrashed(e.reason);
+  // Every uncaught error is also reported (ADR 0025); a crash the reload
+  // recovers from is still reported, tagged as an SDK crash.
+  const onWindowError = (e: ErrorEvent) => {
+    const err: unknown = e.error ?? e.message;
+    void reportError(err, 'window.error');
+    recoverIfSdkCrashed(err);
+  };
+  const onUnhandledRejection = (e: PromiseRejectionEvent) => {
+    void reportError(e.reason, 'window.unhandledrejection');
+    recoverIfSdkCrashed(e.reason);
+  };
 
   window.addEventListener('online', scheduleWake);
   window.addEventListener('focus', wakeIfVisible);

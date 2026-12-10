@@ -39,12 +39,12 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 | Legal pages | `src/legal/*.md`, `src/pages/Legal/` | Terms, Privacy, Copyright; version in `src/lib/legal.ts` (ADR 0013) |
 | UI primitives | `src/components/ui/` | Reuse `Button`, `Card`, `Badge`, `Input` |
 | Layout | `src/components/layout/` | `AppLayout`, `Header`, `BottomNav` |
-| Client services | `src/lib/` | `firestore.ts` (all Firestore reads/writes + listeners), `apiClient.ts` (`authedFetch` for every `api/` call; readable network errors), `bistro.ts`, `account.ts`, `recipeExtraction.ts`, `shoppingSync.ts`, `networkStatus.ts`, `idbStorage.ts`, `usage.ts` (anonymous counters, ADR 0022) |
+| Client services | `src/lib/` | `firestore.ts` (all Firestore reads/writes + listeners), `apiClient.ts` (`authedFetch` for every `api/` call; readable network errors), `bistro.ts`, `account.ts`, `recipeExtraction.ts`, `shoppingSync.ts`, `networkStatus.ts`, `idbStorage.ts`, `usage.ts` (anonymous counters, ADR 0022), `errorReporting.ts` (`reportError`, ADR 0025) |
 | Ingredient engine | `src/lib/ingredients/` | UK names, merge keys, amounts, categories, consolidation (ADR 0009); Pantry shelves (`shelves.ts`, ADR 0023) |
 | State | `src/store/index.ts` | Zustand, persisted to IndexedDB |
 | Types | `src/types/index.ts` | Shared domain types |
 | API (server) | `api/*.ts` | Vercel functions; the only place secrets exist |
-| API helpers | `api/_utils/` | `auth.ts`, `safeFetch.ts`, `crypto.ts`, `*Rules.ts`, `accountDeletion.ts`, `pendingExpiry.ts`, `photoInput.ts` (extraction body validation), parsers, OCR |
+| API helpers | `api/_utils/` | `auth.ts`, `log.ts` (`createLogger`: scrubbed JSON logs, ADR 0025), `safeFetch.ts`, `crypto.ts`, `*Rules.ts`, `accountDeletion.ts`, `pendingExpiry.ts`, `photoInput.ts` (extraction body validation), parsers, OCR |
 | Dev page preview | `preview.html`, `src/dev/` | Dev-only, no sign-in, no Firebase; see Commands |
 | Scripts | `scripts/` | CI helpers (workflow `github-script` logic lives here as tested `.cjs` modules, e.g. `conflict-nudge.cjs`), one-off admin scripts (admin ones dry-run by default and are run by a human), and the OCR-only eval (`npm run eval:ocr`, `scripts/ocr-eval/`) |
 | Security rules | `firestore.rules` | The real access boundary for client data |
@@ -72,6 +72,8 @@ before changing an area; don't silently contradict one — supersede it with a n
 ### Server and security (non-negotiable)
 - Every `api/` handler authenticates with `getUser` from `api/_utils/auth.ts`. Only trust
   verified emails (it already blanks unverified ones).
+- Every `api/` handler logs through `createLogger` (`api/_utils/log.ts`), never bare `console.*`.
+  Never log request bodies, recipe text or model output: log lengths and error messages (ADR 0025).
 - Fetch user-supplied URLs **only** through `api/_utils/safeFetch.ts` (SSRF protection).
 - User secrets are encrypted with `api/_utils/crypto.ts`; never log, return or store plaintext.
 - New collections or fields holding personal data must be removed by account deletion

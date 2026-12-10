@@ -64,8 +64,16 @@ function call(extra: Record<string, unknown> = {}) {
   return handler(req, res as unknown as VercelResponse).then(() => res);
 }
 
+// Log lines are JSON (api/_utils/log.ts); the timing line is the `msg` of one.
+const msgOf = (line: unknown): string => {
+  try {
+    return String((JSON.parse(String(line)) as { msg?: unknown }).msg ?? '');
+  } catch {
+    return '';
+  }
+};
 const timingLines = (spy: ReturnType<typeof vi.spyOn>) =>
-  spy.mock.calls.map((c: unknown[]) => String(c[0])).filter((l: string) => l.startsWith('extract-recipe: timing'));
+  spy.mock.calls.map((c: unknown[]) => msgOf(c[0])).filter((l: string) => l.startsWith('extract-recipe: timing'));
 
 describe('extract-recipe photo path', () => {
   let log: ReturnType<typeof vi.spyOn>;
@@ -561,5 +569,63 @@ describe('extract-recipe URL path', () => {
     const { error } = res.json.mock.calls[0][0] as { error: string };
     expect(error).not.toMatch(/photo|screenshot|paste/i);
     expect(lifetimeStats().fallbackReasons).toEqual({ 'urlGemini-recitation': { inc: 1 } });
+  });
+});
+
+describe('extract-recipe logging', () => {
+  let lines: () => Record<string, unknown>[];
+  beforeEach(() => {
+    getUser.mockReset().mockResolvedValue({ uid: 'secret-uid-1', email: '', name: 'x' });
+    setDoc.mockReset().mockResolvedValue(undefined);
+    generateContent.mockReset();
+    recognize.mockReset();
+    safeFetchText.mockReset();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    lines = () => [...log.mock.calls, ...error.mock.calls].map((c) => JSON.parse(String(c[0])));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const MODEL_TEXT = 'Grandma’s secret stew: brown the beef slowly';
+
+  it('logs the length and parse error of unparseable model output, never the output itself', async () => {
+    generateContent.mockResolvedValue(geminiText(`${MODEL_TEXT} {not json`));
+    recognize.mockResolvedValue({ text: 'OCR text of the stew recipe', confidence: 90, columnsReflowed: false });
+    await call();
+
+    const all = JSON.stringify(lines());
+    expect(all).not.toContain('secret stew');
+    expect(all).not.toContain('OCR text of the stew');
+    const parseFailures = lines().filter((l) => String(l.msg).includes('JSON parse failure'));
+    expect(parseFailures.length).toBeGreaterThan(0);
+    expect(parseFailures[0]).toMatchObject({ endpoint: 'extract-recipe', outputLength: MODEL_TEXT.length + 10 });
+    expect(parseFailures[0].parseError).toMatch(/^syntax-error/);
+  });
+
+  // Regression: unparseable vision output left visionError null, and the OCR
+  // step's isRateLimitError(null) threw, so the request 500'd instead of
+  // falling back to OCR.
+  it('falls back to OCR when vision returns unparseable JSON', async () => {
+    generateContent.mockResolvedValueOnce(geminiText('not json')).mockResolvedValue(geminiText(RECIPE_JSON));
+    recognize.mockResolvedValue({ text: 'Soup\nBoil water', confidence: 90, columnsReflowed: false });
+    const res = await call();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ extractionMethod: 'ocr+gemini' });
+  });
+
+  it('logs unparseable URL output by length only', async () => {
+    safeFetchText.mockResolvedValue(page('<html><body>Soup page</body></html>'));
+    generateContent.mockResolvedValue(geminiText(MODEL_TEXT));
+    await callUrl();
+
+    expect(JSON.stringify(lines())).not.toContain('secret stew');
+    expect(lines().find((l) => String(l.msg).startsWith('URL structuring'))).toMatchObject({ outputLength: MODEL_TEXT.length });
+  });
+
+  it('tags every line with the endpoint and never logs the uid', async () => {
+    generateContent.mockResolvedValue(geminiText(RECIPE_JSON));
+    await call();
+    expect(lines().every((l) => l.endpoint === 'extract-recipe')).toBe(true);
+    expect(JSON.stringify(lines())).not.toContain('secret-uid-1');
   });
 });

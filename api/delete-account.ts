@@ -4,6 +4,7 @@ import { getFirestore, FieldValue, type Firestore, type Query } from 'firebase-a
 import { getUser } from './_utils/auth.js';
 import { checkRecentSignIn, membersToDetach } from './_utils/accountDeletion.js';
 import type { BistroDoc } from './_utils/bistroRules.js';
+import { createLogger } from './_utils/log.js';
 
 // POST /api/delete-account — permanently deletes the caller's account and the
 // personal data it holds:
@@ -73,10 +74,12 @@ async function deleteAccountData(db: Firestore, uid: string, email: string): Pro
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const log = createLogger(req, 'delete-account');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const user = await getUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  log.setUser(user.uid, user.email);
 
   const stale = checkRecentSignIn(user.authTime, Date.now());
   if (stale) return res.status(stale.status).json({ error: stale.error });
@@ -86,10 +89,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await getAuth().deleteUser(user.uid).catch((err: { code?: string }) => {
       if (err.code !== 'auth/user-not-found') throw err; // already gone — same outcome
     });
-    console.log('delete-account: account deleted');
+    log.info('account deleted');
     return res.status(200).json({ ok: true });
   } catch (err) {
-    console.error('delete-account error:', err);
+    log.error('delete failed', err);
     return res.status(500).json({ error: 'Could not delete your account. Please try again.' });
   }
 }

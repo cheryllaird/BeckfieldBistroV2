@@ -2,8 +2,10 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getUser } from './_utils/auth.js';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { encryptSecret } from './_utils/crypto.js';
+import { createLogger } from './_utils/log.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const log = createLogger(req, 'save-gemini-key');
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -19,6 +21,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
   const { uid } = user;
+  log.setUser(uid, user.email);
 
   const { apiKey } = req.body ?? {};
   const profileRef = getFirestore().collection('users').doc(uid).collection('meta').doc('profile');
@@ -44,7 +47,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await profileRef.set({ geminiApiKeyEncrypted: encryptSecret(trimmed) }, { merge: true });
     return res.status(200).json({ hasKey: true });
   } catch (err) {
-    console.error('save-gemini-key error:', err);
+    // The key itself is never logged; describeError logs only the message.
+    log.error('save failed', err);
     return res.status(500).json({ error: 'Failed to save API key. Please try again.' });
   }
 }

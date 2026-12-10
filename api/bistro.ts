@@ -13,6 +13,7 @@ import {
   type Rejection,
 } from './_utils/bistroRules.js';
 import { isPendingExpired, livePending, pendingExpiry } from './_utils/pendingExpiry.js';
+import { createLogger } from './_utils/log.js';
 
 // Bistro membership. Every membership change goes through here with the admin
 // SDK: firestore.rules deny all client writes to bistros/{id} and give the
@@ -203,8 +204,10 @@ async function handlePost(db: Firestore, user: AuthedUser, body: Record<string, 
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const log = createLogger(req, 'bistro');
   const user = await getUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  log.setUser(user.uid, user.email);
   const db = getFirestore();
 
   try {
@@ -230,7 +233,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (err instanceof HttpError) {
       return res.status(err.rejection.status).json({ error: err.rejection.error });
     }
-    console.error('bistro error:', err);
+    log.error('request failed', err);
     return res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 }
