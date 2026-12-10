@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Camera, Plus, Sparkles, WifiOff } from 'lucide-react';
+import { Camera, Sparkles, WifiOff } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { ImageCropper } from '../../components/ImageCropper';
 import { CameraCapture } from '../../components/CameraCapture';
@@ -9,6 +9,7 @@ import { ExtractionProgress } from './ExtractionProgress';
 import { PageList, type PhotoPage } from './PageList';
 import { SinglePage } from './SinglePage';
 import { AddPageButtons } from './AddPageButtons';
+import { ADD_NEXT_PAGE, createLabel, pageChoice } from './pageChoice';
 
 interface Props {
   isOnline: boolean;
@@ -23,8 +24,6 @@ interface Props {
   onExtract: (dataUrls: string[]) => void;
 }
 
-const CREATE_RECIPE = 'Create recipe';
-const ADD_NEXT_PAGE = 'Add next page';
 
 const readAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -34,15 +33,25 @@ const readAsDataUrl = (file: File) =>
     reader.readAsDataURL(file);
   });
 
+type PhotoOrigin = 'camera' | 'gallery';
+/** A photo waiting to be cropped, and where it came from (the next page comes from the same place). */
+interface Pending {
+  dataUrl: string;
+  origin: PhotoOrigin;
+}
+
 /**
  * New Recipe › Photo. Most recipes are one photo: crop it and tap Create recipe.
- * A recipe that runs over several pages (up to 4) can add them one by one or
- * pick them together from the gallery; they all make one recipe.
+ * A recipe that runs over several pages (up to 4) taps Add next page in the
+ * cropper, which goes straight back to the camera (or gallery) for the next
+ * one, or picks them together from the gallery; they all make one recipe.
  */
 export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded, onPagesChanged, onExtract }: Props) {
   const [pages, setPages] = useState<PhotoPage[]>([]);
   // Photos waiting to be cropped, in the order picked. The first is on screen.
-  const [cropQueue, setCropQueue] = useState<string[]>([]);
+  const [cropQueue, setCropQueue] = useState<Pending[]>([]);
+  // Reopens the gallery for the next page straight from the cropper's Add next page.
+  const [galleryInput, setGalleryInput] = useState<HTMLInputElement | null>(null);
   const [showCamera, setShowCamera] = useState(false);
   const [limitNotice, setLimitNotice] = useState(false);
 
@@ -57,7 +66,7 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
     const read = await Promise.allSettled(files.slice(0, Math.max(0, free)).map(readAsDataUrl));
     // An unreadable file is skipped; the others keep their order.
     const urls = read.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-    if (urls.length) setCropQueue((q) => [...q, ...urls]);
+    if (urls.length) setCropQueue((q) => [...q, ...urls.map((dataUrl): Pending => ({ dataUrl, origin: 'gallery' }))]);
   };
 
   const addPage = (dataUrl: string) => {
@@ -69,9 +78,20 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
     return page;
   };
 
-  // The first photo, with no others picked alongside it: cropping it can make the
-  // recipe straight away. Photos picked together have already said "several pages".
-  const offerChoice = pages.length === 0 && cropQueue.length === 1;
+  // The last photo waiting: cropping it can make the recipe straight away, or go
+  // on to the next page. While photos picked together are still queued, each is
+  // just added ("Add page N").
+  const offerChoice = cropQueue.length === 1;
+  const pageCount = pages.length + 1; // including the photo being cropped
+
+  // Add next page: keep this photo and go straight back for the next one, from
+  // the same place the photo came from. No source picker in between.
+  const addAndContinue = (dataUrl: string) => {
+    const origin = cropQueue[0]?.origin;
+    addPage(dataUrl);
+    if (origin === 'camera') setShowCamera(true);
+    else galleryInput?.click(); // still inside the tap, so the picker may open
+  };
 
   const removePage = (id: string) => {
     setPages((p) => p.filter((page) => page.id !== id));
@@ -100,17 +120,18 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
   );
   const createButton = (
     <Button fullWidth onClick={() => onExtract(pages.map((p) => p.dataUrl))}>
-      <Sparkles size={14} /> {pages.length > 1 ? `${CREATE_RECIPE} from ${pages.length} pages` : CREATE_RECIPE}
+      <Sparkles size={14} /> {createLabel(pages.length)}
     </Button>
   );
 
   return (
     <div className="flex flex-col gap-3 animate-in">
+      <input ref={setGalleryInput} type="file" accept="image/*" multiple className="hidden" onChange={handleFiles} aria-hidden="true" tabIndex={-1} data-testid="next-page-gallery" />
       {showCamera && (
         <CameraCapture
           onCapture={(dataUrl) => {
             setShowCamera(false);
-            setCropQueue((q) => [...q, dataUrl]);
+            setCropQueue((q) => [...q, { dataUrl, origin: 'camera' }]);
           }}
           onCancel={() => setShowCamera(false)}
         />
@@ -118,22 +139,14 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
       {cropQueue.length > 0 ? (
         <ImageCropper
           key={`${pages.length}-${cropQueue.length}`}
-          src={cropQueue[0]}
+          src={cropQueue[0].dataUrl}
           onCancel={() => setCropQueue((q) => q.slice(1))}
           confirmLabel={`Add page ${pages.length + 1}`}
           onConfirm={(dataUrl) => {
             const page = addPage(dataUrl);
-            if (offerChoice) onExtract([page.dataUrl]);
+            if (offerChoice) onExtract([...pages.map((p) => p.dataUrl), page.dataUrl]);
           }}
-          choice={
-            offerChoice
-              ? {
-                  hint: 'Recipe goes over more than one page? Add the next page – they’ll make one recipe.',
-                  primary: { label: CREATE_RECIPE, icon: <Sparkles size={14} /> },
-                  secondary: { label: ADD_NEXT_PAGE, icon: <Plus size={14} />, onConfirm: addPage },
-                }
-              : undefined
-          }
+          choice={offerChoice ? pageChoice(pageCount, addAndContinue, addPage) : undefined}
         />
       ) : isExtracting ? (
         <div className="flex flex-col items-center gap-4 border-2 border-dashed rounded-2xl p-8 border-amber-300 bg-amber-50">

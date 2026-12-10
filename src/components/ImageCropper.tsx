@@ -26,7 +26,8 @@ interface DragState {
 export interface CropChoice {
   hint?: string;
   primary: { label: string; icon?: ReactNode };
-  secondary: { label: string; icon?: ReactNode; onConfirm: (croppedDataUrl: string) => void };
+  /** Omit when there's only one way forward (e.g. the last page allowed). */
+  secondary?: { label: string; icon?: ReactNode; onConfirm: (croppedDataUrl: string) => void };
 }
 
 interface Props {
@@ -219,9 +220,11 @@ export function ImageCropper({ src, onConfirm, onCancel, confirmLabel = 'Accept'
           <Button fullWidth onClick={() => applyCrop()}>
             {choice.primary.icon} {choice.primary.label}
           </Button>
-          <Button variant="secondary" fullWidth onClick={() => applyCrop(choice.secondary.onConfirm)}>
-            {choice.secondary.icon} {choice.secondary.label}
-          </Button>
+          {choice.secondary && (
+            <Button variant="secondary" fullWidth onClick={() => applyCrop(choice.secondary?.onConfirm)}>
+              {choice.secondary.icon} {choice.secondary.label}
+            </Button>
+          )}
         </div>
       ) : (
         <div className="shrink-0 flex gap-3 px-6 py-4">

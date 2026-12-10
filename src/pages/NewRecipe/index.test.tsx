@@ -19,8 +19,8 @@ vi.mock('../../lib/recipeExtraction', async (importOriginal) => ({
 }));
 // The real cropper needs a canvas; this one confirms the photo as picked.
 vi.mock('../../components/ImageCropper', () => ({
-  ImageCropper: ({ src, onConfirm, confirmLabel }: { src: string; onConfirm: (s: string) => void; confirmLabel?: string }) => (
-    <button onClick={() => onConfirm(src)}>{confirmLabel}</button>
+  ImageCropper: ({ src, onConfirm, confirmLabel, choice }: { src: string; onConfirm: (s: string) => void; confirmLabel?: string; choice?: { primary: { label: string } } }) => (
+    <button onClick={() => onConfirm(src)}>{choice?.primary.label ?? confirmLabel}</button>
   ),
 }));
 
@@ -85,8 +85,8 @@ describe('NewRecipePage photo pages (#277)', () => {
 
     const names = ['one', 'two', 'three'];
     await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, names.map((n) => new File([n], `${n}.jpg`, { type: 'image/jpeg' })));
-    for (let i = 0; i < names.length; i++) await user.click(await screen.findByRole('button', { name: `Add page ${i + 1}` }));
-    await user.click(screen.getByRole('button', { name: 'Create recipe from 3 pages' }));
+    for (let i = 0; i < names.length - 1; i++) await user.click(await screen.findByRole('button', { name: `Add page ${i + 1}` }));
+    await user.click(await screen.findByRole('button', { name: 'Create recipe from 3 pages' }));
 
     expect(await screen.findByDisplayValue('Two-page stew')).toBeInTheDocument();
     expect(extractRecipeFromImages).toHaveBeenCalledTimes(1);
