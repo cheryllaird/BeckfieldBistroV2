@@ -355,6 +355,50 @@ describe('extract-recipe multi-page photos (#277)', () => {
     expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-too-many-pages': { inc: 1 } });
   });
 
+  it('a page that runs past the budget stops the read with "too many pages" and drops the busy worker', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      generateContent.mockImplementation(async () => { clock += 5_000; throw new Error('Candidate was blocked due to RECITATION'); });
+      recognize
+        .mockImplementationOnce(async () => { clock += 5_000; return { text: pageText(1), rawText: pageText(1), confidence: 90, columnsReflowed: false }; })
+        .mockImplementationOnce(() => new Promise(() => undefined)); // page 2 never finishes
+      const pending = callBody({ images: PAGES });
+
+      await vi.advanceTimersByTimeAsync(REQUEST_BUDGET_MS - 10_000 - 1);
+      const signal = recognize.mock.calls[1][1] as AbortSignal;
+      expect(signal.aborted).toBe(false); // still within budget
+      await vi.advanceTimersByTimeAsync(1);
+      const res = await pending;
+
+      expect(recognize).toHaveBeenCalledTimes(2);
+      expect(signal.aborted).toBe(true); // the page is given up on, so its worker is freed
+      expect(res.status).toHaveBeenCalledWith(422);
+      expect(res.json).toHaveBeenCalledWith({ error: TOO_MANY_PAGES_MESSAGE });
+      const [, lifetime] = setDoc.mock.calls[0];
+      expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-too-many-pages': { inc: 1 } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a single page that runs past the budget gets "busy, try again", not "too many pages"', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      generateContent.mockImplementation(async () => { clock += 5_000; throw new Error('Candidate was blocked due to RECITATION'); });
+      recognize.mockImplementationOnce(() => new Promise(() => undefined));
+      const pending = callBody({ images: PAGES.slice(0, 1) });
+      await vi.advanceTimersByTimeAsync(REQUEST_BUDGET_MS);
+      const res = await pending;
+
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(res.json.mock.calls[0][0].error).toMatch(/high demand/);
+      const [, lifetime] = setDoc.mock.calls[0];
+      expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-deadline': { inc: 1 } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a page whose OCR crashes fails the read rather than dropping that page', async () => {
     generateContent.mockRejectedValue(new Error('Candidate was blocked due to RECITATION'));
     recognize

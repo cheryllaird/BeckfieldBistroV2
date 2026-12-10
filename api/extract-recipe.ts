@@ -513,16 +513,42 @@ type OcrPagesResult =
   | { kind: 'crashed' }
   | { kind: 'out-of-time' };
 
+// Resolves with `work`, or with OUT_OF_TIME once `ms` have passed, whichever is first.
+const OUT_OF_TIME = Symbol('out-of-time');
+async function withinTime<T>(work: Promise<T>, ms: number): Promise<T | typeof OUT_OF_TIME> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<typeof OUT_OF_TIME>((resolve) => {
+    timer = setTimeout(() => resolve(OUT_OF_TIME), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // OCR every page in order. Each page after the first needs MIN_REMAINING_MS
-// left to start; when it isn't there the whole read stops, so the user never
-// gets a recipe with pages missing. Any page failing fails the read too.
+// left to start, and every page must finish within what's left of the request
+// budget: a slow page would otherwise run into Vercel's limit and the user
+// would get a bare 504. Either way the whole read stops, so the user never gets
+// a recipe with pages missing. Any page failing fails the read too.
 async function ocrPages(pages: PhotoPage[], timer: Timer, remainingMs: () => number): Promise<OcrPagesResult> {
   const results: OcrResult[] = [];
   for (let i = 0; i < pages.length; i++) {
     if (i > 0 && remainingMs() < MIN_REMAINING_MS) return { kind: 'out-of-time' };
     try {
-      const prepared = await timer.stage('ocrPreprocess', () => preprocessForOcr(Buffer.from(pages[i].base64, 'base64')));
-      const ocr = await timer.stage('ocr', () => getOcrEngine().recognize(prepared));
+      const giveUp = new AbortController();
+      const page = timer.stage('ocrPreprocess', () => preprocessForOcr(Buffer.from(pages[i].base64, 'base64')))
+        .then((prepared) => timer.stage('ocr', () => getOcrEngine().recognize(prepared, giveUp.signal)));
+      const ocr = await withinTime(page, remainingMs());
+      if (ocr === OUT_OF_TIME) {
+        // Nobody will wait for this page: if it's still queued it is skipped,
+        // and if it's running its worker is killed, so later requests on this
+        // instance don't queue behind it.
+        page.catch(() => undefined);
+        giveUp.abort();
+        return { kind: 'out-of-time' };
+      }
       if (i === 0 && ocr.coldWorker !== undefined) timer.ocrCold(ocr.coldWorker);
       results.push(ocr);
     } catch (err) {
@@ -673,8 +699,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     //    the joined text only ever reaches the local parser (ADR 0010, 0024).
     const read = await ocrPages(pages, timer, remainingMs);
     if (read.kind === 'out-of-time') {
+      console.log(`extract-recipe: deadline reached during OCR of ${pages.length} page(s)`);
+      if (pages.length === 1) {
+        // One slow page: nothing to remove, so it's the same "busy, try again"
+        // as running out of time before OCR.
+        fallbackReasons.push('ocr-deadline');
+        await finish('failed', fallbackReasons);
+        return res.status(503).json({ error: GEMINI_BUSY_MESSAGE });
+      }
       fallbackReasons.push('ocr-too-many-pages');
-      console.log(`extract-recipe: deadline reached during OCR of ${pages.length} pages`);
       await finish('failed', fallbackReasons);
       return res.status(422).json({ error: TOO_MANY_PAGES_MESSAGE });
     }

@@ -148,9 +148,17 @@ under 3.8 MB (ADR 0024).
 2. **OCR** — per page, in order: `preprocessForOcr(buffer)` →
    `getOcrEngine().recognize(...)`; the page texts are joined with a blank line
    (`combineOcrPages`: confidence weighted by text length) → `assessOcrQuality(ocr)`.
-   A page after the first starts only with `MIN_REMAINING_MS` left; otherwise the
-   request ends as **`failed`** 422 "too many pages to read in time"
-   (`ocr-too-many-pages`), never a recipe with pages missing. A page whose OCR throws
+   A page after the first starts only with `MIN_REMAINING_MS` left, and every page
+   must finish within what's left of `REQUEST_BUDGET_MS` (raced, so a slow page can't
+   run into Vercel's limit and a bare 504). If either fails, a multi-page request ends
+   as **`failed`** 422 "too many pages to read in time" (`ocr-too-many-pages`), never
+   a recipe with pages missing; a single page ends as the 503 "high demand, try
+   again" (`ocr-deadline`). The page is given up on through an `AbortSignal` passed to
+   `recognize`: if it's still queued it is skipped, and if it's running only its own
+   worker is killed (its job rejects, because tesseract.js's `terminate()` alone would
+   leave it hanging), so later requests on the instance don't queue behind it. `preprocessForOcr`
+   refuses images over `MAX_INPUT_PIXELS` (40 MP) before decoding, which fails that
+   page's OCR. A page whose OCR throws
    fails the whole read the same way as a single crashed page (gate `ocr-crashed`).
    A RECITATION on vision covers the whole set: the joined text goes to the local
    parser only (ADR 0010, 0024).
@@ -394,7 +402,7 @@ why each Gemini step that was tried didn't produce the recipe, keyed
 | Step | Reasons |
 |------|---------|
 | `vision` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json`, `forced` (`forceOcr`) |
-| `ocr` | `deadline` (too little time left to start OCR; method is `failed`, status 503), `too-many-pages` (no time to start OCR on a later page; method is `failed`, status 422) |
+| `ocr` | `deadline` (too little time left to start OCR, or a single page's OCR ran past the budget; method is `failed`, status 503), `too-many-pages` (a multi-page read ran out of time: no time to start a later page, or a page ran past the budget; method is `failed`, status 422) |
 | `ocrGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
 | `urlGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
 | `urlFetch` | `timeout`, `refused`, `http401`/`403`/`429`/`451`/`503`/`404`/`410`, `http4xx`/`http5xx`/`httpother` (any other status), `bad-url`, `not-html`, `error` (the fetch itself failed; method is `failed`) |

@@ -36,81 +36,130 @@ export interface OcrResult {
 
 export interface OcrEngine {
   readonly name: string;
-  recognize(image: Buffer): Promise<OcrResult>;
+  /**
+   * Reads one page. Aborting `signal` gives up on it: a call still waiting its
+   * turn is skipped, and a call already running has its worker killed so the
+   * queue behind it moves on.
+   */
+  recognize(image: Buffer, signal?: AbortSignal): Promise<OcrResult>;
+}
+
+/** The caller gave up on this page (its AbortSignal fired). */
+export class OcrAbortedError extends Error {
+  constructor() {
+    super('OCR abandoned');
+    this.name = 'OcrAbortedError';
+  }
 }
 
 const require_ = createRequire(import.meta.url);
 
 // One worker per warm serverless instance — wasm + traineddata init costs
-// seconds, so it must survive across invocations.
-let workerPromise: Promise<Worker> | null = null;
+// seconds, so it must survive across invocations. `killed` rejects when the
+// worker is dropped: tesseract.js's terminate() kills the thread but never
+// settles the job running on it, so every wait on the worker is raced against
+// `killed`, or a killed job would hang the queue for good.
+interface WorkerSlot {
+  worker: Promise<Worker>;
+  killed: Promise<never>;
+  drop: (reason: unknown) => void;
+}
+let slot: WorkerSlot | null = null;
 // Vercel's fluid compute can run concurrent invocations in one instance, but a
 // single tesseract worker processes one job at a time — serialize through here.
 let queue: Promise<unknown> = Promise.resolve();
 
-function getWorker(): Promise<Worker> {
-  if (!workerPromise) {
-    workerPromise = createWorker('eng', OEM.LSTM_ONLY, {
-      // eng.traineddata.gz is committed at api/_tessdata and shipped to the
-      // function via vercel.json includeFiles; cwd is the project root both
-      // locally and on Vercel (/var/task).
-      langPath: path.join(process.cwd(), 'api', '_tessdata'),
-      gzip: true,
-      cacheMethod: 'none', // read langPath directly; no writes on a read-only FS
-      // Literal resolve so Vercel's file tracing bundles the worker script
-      workerPath: require_.resolve('tesseract.js/src/worker-script/node/index.js'),
-    }).then(async (worker) => {
-      // Photos stripped of EXIF have no DPI; without this tesseract guesses badly
-      await worker.setParameters({ user_defined_dpi: '300' });
-      return worker;
-    });
-    workerPromise.catch(() => {
-      workerPromise = null; // failed init must not poison later invocations
-    });
+function getSlot(): WorkerSlot {
+  if (slot) return slot;
+  const worker = createWorker('eng', OEM.LSTM_ONLY, {
+    // eng.traineddata.gz is committed at api/_tessdata and shipped to the
+    // function via vercel.json includeFiles; cwd is the project root both
+    // locally and on Vercel (/var/task).
+    langPath: path.join(process.cwd(), 'api', '_tessdata'),
+    gzip: true,
+    cacheMethod: 'none', // read langPath directly; no writes on a read-only FS
+    // Literal resolve so Vercel's file tracing bundles the worker script
+    workerPath: require_.resolve('tesseract.js/src/worker-script/node/index.js'),
+  }).then(async (w) => {
+    // Photos stripped of EXIF have no DPI; without this tesseract guesses badly
+    await w.setParameters({ user_defined_dpi: '300' });
+    return w;
+  });
+  let kill: (reason: unknown) => void = () => undefined;
+  const killed = new Promise<never>((_, reject) => {
+    kill = reject;
+  });
+  killed.catch(() => undefined);
+  let dropped = false;
+  const current: WorkerSlot = {
+    worker,
+    killed,
+    drop(reason) {
+      if (dropped) return;
+      dropped = true;
+      if (slot === current) slot = null; // the next call starts a fresh worker
+      kill(reason);
+      worker.then((w) => w.terminate()).catch(() => undefined);
+    },
+  };
+  // A failed init must not poison later invocations
+  worker.catch((err) => current.drop(err));
+  slot = current;
+  return current;
+}
+
+async function readPage(worker: Worker, image: Buffer, coldWorker: boolean): Promise<OcrResult> {
+  // Request the block/line/word hierarchy so we can reconstruct reading
+  // order — tesseract's flat `text` reads across side-by-side columns.
+  const { data } = await worker.recognize(image, {}, { blocks: true, text: true });
+  const rawText = data.text ?? '';
+  // Best effort: a failure here must not throw away a good page read.
+  // Only a failed settings restore (RestoreError) fails the call, so the
+  // half-configured worker is dropped by the caller.
+  let fixed: LineFix[] = [];
+  try {
+    fixed = await recoverFractions(worker, image, data as unknown as FractionPage);
+  } catch (err) {
+    if (err instanceof RestoreError) throw err;
+    console.error('fraction recovery failed:', err instanceof Error ? err.message : String(err));
   }
-  return workerPromise;
+  const lines = collectLines(data as unknown as TesseractData);
+  const reflowed = reflowColumns(lines);
+  const flatText = applyLineFixes(rawText, fixed);
+  return {
+    text: reflowed ?? flatText,
+    lines,
+    flatText,
+    rawText,
+    fractionsRecovered: fixed.length,
+    confidence: data.confidence ?? 0,
+    columnsReflowed: reflowed !== null,
+    coldWorker,
+  };
 }
 
 class TesseractEngine implements OcrEngine {
   readonly name = 'tesseract';
 
-  recognize(image: Buffer): Promise<OcrResult> {
+  recognize(image: Buffer, signal?: AbortSignal): Promise<OcrResult> {
     const run = async (): Promise<OcrResult> => {
-      const coldWorker = !workerPromise;
-      const worker = await getWorker();
+      // Given up on while waiting its turn: don't start (or cold-start) a worker for it
+      if (signal?.aborted) throw new OcrAbortedError();
+      const coldWorker = !slot;
+      const current = getSlot();
+      // Only this job's own worker is killed, and only while this job runs on it,
+      // so giving up never touches another invocation's job.
+      const onAbort = () => current.drop(new OcrAbortedError());
+      signal?.addEventListener('abort', onAbort, { once: true });
       try {
-        // Request the block/line/word hierarchy so we can reconstruct reading
-        // order — tesseract's flat `text` reads across side-by-side columns.
-        const { data } = await worker.recognize(image, {}, { blocks: true, text: true });
-        const rawText = data.text ?? '';
-        // Best effort: a failure here must not throw away a good page read.
-        // Only a failed settings restore (RestoreError) fails the call, so the
-        // half-configured worker is dropped below.
-        let fixed: LineFix[] = [];
-        try {
-          fixed = await recoverFractions(worker, image, data as unknown as FractionPage);
-        } catch (err) {
-          if (err instanceof RestoreError) throw err;
-          console.error('fraction recovery failed:', err instanceof Error ? err.message : String(err));
-        }
-        const lines = collectLines(data as unknown as TesseractData);
-        const reflowed = reflowColumns(lines);
-        const flatText = applyLineFixes(rawText, fixed);
-        return {
-          text: reflowed ?? flatText,
-          lines,
-          flatText,
-          rawText,
-          fractionsRecovered: fixed.length,
-          confidence: data.confidence ?? 0,
-          columnsReflowed: reflowed !== null,
-          coldWorker,
-        };
+        const worker = await Promise.race([current.worker, current.killed]);
+        return await Promise.race([readPage(worker, image, coldWorker), current.killed]);
       } catch (err) {
         // The worker thread may be wedged — drop it and re-init next call
-        workerPromise = null;
-        worker.terminate().catch(() => undefined);
+        current.drop(err);
         throw err;
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
       }
     };
     const result = queue.then(run, run);
@@ -236,13 +285,22 @@ export interface PreprocessOptions {
 }
 
 /**
+ * Largest photo, in pixels, that OCR will decode (sharp's default is ~268 MP).
+ * A request can carry 4 pages, so each is bounded well below that: the app
+ * sends pages at 2048px or less (~4 MP), and 40 MP still fits any phone photo
+ * from an older client. A larger image (e.g. a decompression bomb) is refused
+ * by sharp before it is decoded, which fails that page's OCR.
+ */
+export const MAX_INPUT_PIXELS = 40_000_000;
+
+/**
  * Prepares a photo for OCR: EXIF rotation, upscaling small images toward
  * tesseract's preferred ~300dpi glyph size, grayscale + normalize for uneven
  * lighting, then lossless PNG. No hard threshold by default — tesseract's
  * internal Otsu binarization copes better with shadows than a global cutoff would.
  */
 export async function preprocessForOcr(image: Buffer, options: PreprocessOptions = {}): Promise<Buffer> {
-  const base = sharp(image, { failOn: 'none' }).rotate();
+  const base = sharp(image, { failOn: 'none', limitInputPixels: MAX_INPUT_PIXELS }).rotate();
   const meta = await base.metadata();
   const longest = Math.max(meta.width ?? 0, meta.height ?? 0);
   // Small photos double (capped 2800px); large ones cap at 3000px to bound runtime
