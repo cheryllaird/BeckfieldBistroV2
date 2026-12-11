@@ -72,6 +72,21 @@ describe('DayRow', () => {
     expect(entries()[0].mealTime).toBe('lunch');
   });
 
+  it('offers starter as a meal time and orders it before dinner', async () => {
+    useStore.setState({
+      mealEntries: [
+        entry({ id: 'd', mealTime: 'dinner' }),
+        entry({ id: 's', type: 'custom', recipeId: undefined, customTitle: 'Soup', mealTime: 'dinner' }),
+      ],
+    });
+    renderRow();
+    const [, soupSelect] = screen.getAllByLabelText('Meal time');
+    await userEvent.selectOptions(soupSelect, 'starter');
+    expect(entries().find((e) => e.id === 's')?.mealTime).toBe('starter');
+    const titles = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(titles.indexOf('Soup')).toBeLessThan(titles.indexOf('Pasta'));
+  });
+
   it('removes a meal only after confirming', async () => {
     useStore.setState({ mealEntries: [entry({})] });
     renderRow();
