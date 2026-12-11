@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getIdToken = vi.fn();
 vi.mock('./firebase', () => ({ auth: { currentUser: { getIdToken: (f?: boolean) => getIdToken(f) } } }));
+const reportError = vi.fn();
+vi.mock('./errorReporting', () => ({ reportError: (...args: unknown[]) => reportError(...args) }));
 
 import {
   extractRecipeFromImages,
@@ -15,6 +17,7 @@ import {
 } from './recipeExtraction';
 
 beforeEach(() => {
+  reportError.mockReset();
   getIdToken.mockReset().mockResolvedValue('tok');
   // resizeImage needs a real canvas; the image path is exercised with a stub.
   vi.stubGlobal(
@@ -66,6 +69,49 @@ describe('connection drops during extraction', () => {
     const err = await extractRecipeFromUrl('https://example.com/r', true).catch((e) => e);
     expect(err).toBeInstanceOf(RecipeExtractionError);
     expect(err.message).toBe('Nope');
+  });
+});
+
+describe('error bodies that are not ours', () => {
+  const platformError = (status: number, code: string) =>
+    new Response(JSON.stringify({ error: { code, message: 'An error occurred with your deployment' } }), {
+      status,
+      headers: { 'Content-Type': 'application/json', 'x-vercel-error': code },
+    });
+
+  it('photo: an object-shaped error never shows as "[object Object]"', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(platformError(500, 'FUNCTION_INVOCATION_FAILED')));
+    const err = await extractRecipeFromImages(['data:image/jpeg;base64,AAAA'], true).catch((e) => e);
+    expect(err).toBeInstanceOf(RecipeExtractionError);
+    expect(err.message).toBe("Couldn't read a recipe. Try again, or add it manually.");
+    expect(err.message).not.toContain('[object');
+  });
+
+  it('reports the status and platform code, not the body text', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(platformError(502, 'NO_RESPONSE_FROM_FUNCTION')));
+    await extractRecipeFromUrl('https://example.com/r', true).catch(() => undefined);
+    expect(reportError).toHaveBeenCalledTimes(1);
+    const [err, context] = reportError.mock.calls[0];
+    expect((err as Error).message).toBe('extract-recipe answered 502 (NO_RESPONSE_FROM_FUNCTION)');
+    expect(context).toBe('extract.request');
+  });
+
+  it('a code that is not code-shaped is left out of the report', async () => {
+    const res = new Response(JSON.stringify({ error: { code: 'some recipe text' } }), { status: 500 });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res));
+    await extractRecipeFromUrl('https://example.com/r', true).catch(() => undefined);
+    expect((reportError.mock.calls[0][0] as Error).message).toBe('extract-recipe answered 500');
+  });
+
+  it('an empty string error falls back to the readable message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: '' }), { status: 400 })));
+    await expect(extractRecipeFromUrl('https://example.com/r', true)).rejects.toThrow("Couldn't read a recipe");
+  });
+
+  it('our own error messages are not reported', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'Nope' }), { status: 422 })));
+    await extractRecipeFromUrl('https://example.com/r', true).catch(() => undefined);
+    expect(reportError).not.toHaveBeenCalled();
   });
 });
 

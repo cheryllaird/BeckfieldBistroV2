@@ -113,8 +113,11 @@ the `failed` nodes).
 - **`extractRecipeFromUrl(url, hasApiKey)`** → POSTs `{ url }`.
 - Both attach `Authorization: Bearer <Firebase ID token>` and throw
   `RecipeExtractionError(message)` on non‑2xx, using the server's `error` string.
-  A 504 without one (the platform cutting the request off at its time limit) falls
-  back to `GEMINI_BUSY_MESSAGE`, the same "high demand" text as the server's 503.
+  Without one (a non-JSON body, or the platform's own JSON whose `error` is an
+  object), a 504 (the platform cutting the request off at its time limit) falls back
+  to `GEMINI_BUSY_MESSAGE`, the same "high demand" text as the server's 503, and any
+  other status to "Couldn't read a recipe. Try again, or add it manually." These are
+  reported (`extract.request`) with the status and the platform's error code only.
 
 `resizeImage(dataUrl, { maxDimension = 1568, quality = 0.85 })` is shared: the
 **1568/0.85 default is for cover images** (stored as data URLs inside Firestore docs,

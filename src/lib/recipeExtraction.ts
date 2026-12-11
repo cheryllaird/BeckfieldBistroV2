@@ -1,6 +1,7 @@
 import type { User } from 'firebase/auth';
 import { auth } from './firebase';
 import { authedFetch, NetworkError } from './apiClient';
+import { reportError } from './errorReporting';
 import type { Recipe } from '../types';
 
 export class RecipeExtractionError extends Error {
@@ -29,6 +30,23 @@ export const TOO_MUCH_TO_SEND_MESSAGE = 'Too much to send at once; remove a page
 // 4mb, so all pages together stay under this (JSON body, in characters).
 export const MAX_BODY_CHARS = 3_800_000;
 
+/** Our endpoint's error message: `{ error: string }`. Anything else isn't ours. */
+function readServerMessage(body: unknown): string | undefined {
+  const error = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;
+  return typeof error === 'string' && error.trim() ? error : undefined;
+}
+
+// Vercel names its own errors (FUNCTION_INVOCATION_FAILED, …) in a header and,
+// for JSON, in `error.code`. Only a code-shaped value is reported, never text.
+const PLATFORM_CODE = /^[A-Z0-9_]{1,64}$/;
+function platformCode(response: Response, body: unknown): string {
+  const error = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;
+  const bodyCode = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  const candidates = [response.headers?.get?.('x-vercel-error'), typeof bodyCode === 'string' ? bodyCode : undefined];
+  const code = candidates.find((c): c is string => typeof c === 'string' && PLATFORM_CODE.test(c));
+  return code ? ` (${code})` : '';
+}
+
 /**
  * POSTs to /api/extract-recipe and returns the parsed recipe. A request or
  * response body that fails because the connection dropped (authedFetch's
@@ -53,11 +71,18 @@ async function postExtraction(user: User, body: Record<string, unknown>): Promis
   if (response.status === 413) throw new RecipeExtractionError(TOO_MUCH_TO_SEND_MESSAGE);
 
   if (!response.ok) {
-    const errBody = await response.json().catch(() => ({}));
-    // A 504 is the platform cutting the request off at its time limit, so its
-    // body isn't our JSON. That only happens when Gemini is slow (#275).
+    const errBody: unknown = await response.json().catch(() => undefined);
+    const serverMessage = readServerMessage(errBody);
+    if (serverMessage !== undefined) throw new RecipeExtractionError(serverMessage);
+    // No message of ours: the platform answered before or instead of the
+    // endpoint, and its body can hold `error` as an object (shown as
+    // "[object Object]" before). Report the status and the platform's error
+    // code so the logs show what happened.
+    void reportError(new Error(`extract-recipe answered ${response.status}${platformCode(response, errBody)}`), 'extract.request');
+    // A 504 is the platform cutting the request off at its time limit. That
+    // only happens when Gemini is slow (#275).
     const fallback = response.status === 504 ? GEMINI_BUSY_MESSAGE : "Couldn't read a recipe. Try again, or add it manually.";
-    throw new RecipeExtractionError(errBody.error ?? fallback);
+    throw new RecipeExtractionError(fallback);
   }
 
   try {
