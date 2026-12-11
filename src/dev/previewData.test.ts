@@ -31,6 +31,10 @@ describe('previewState', () => {
     expect(state.bistros?.[PREVIEW_UID]?.memberUids).toEqual([PREVIEW_UID]);
   });
 
+  it('has a Gemini key set, so New recipe shows its URL and Photo tabs', () => {
+    expect(state.hasGeminiApiKey).toBe(true);
+  });
+
   it('plans meals from today and only for recipes that exist', () => {
     expect(state.mealEntries?.[0].date).toBe('2026-11-29');
     const ids = new Set(state.recipes?.map((r) => r.id));

@@ -29,6 +29,12 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-11: Dev preview hid New recipe's Photo and URL tabs
+- **Status:** fixed in this PR
+- **Who:** agent (build-ready, #278)
+- **Task:** checking the multi-page photo list at phone width via `/preview.html?page=new-recipe`
+- **Friction:** the preview state left `hasGeminiApiKey` false, so New recipe showed only Manual and the photo page list couldn't be seen without a code change; a Playwright script timed out waiting for the file input before the cause was found.
+- **Suggested fix:** done here: `previewState()` sets `hasGeminiApiKey: true` (picking and cropping work; reading a recipe still needs the real API).
 ### 2026-12-11: A new test file in api/ broke the Vercel deploy
 - **Status:** open
 - **Who:** agent (build-ready, #279)
