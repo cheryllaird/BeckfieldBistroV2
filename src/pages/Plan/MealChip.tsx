@@ -90,6 +90,7 @@ export function MealChip({ entry, title, coverImage, onClick, onDelete, onServin
               <option value="">No time set</option>
               <option value="breakfast">Breakfast</option>
               <option value="lunch">Lunch</option>
+              <option value="starter">Starter</option>
               <option value="dinner">Dinner</option>
               <option value="side">Side</option>
               <option value="snack">Snack</option>
