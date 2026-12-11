@@ -39,7 +39,7 @@ export interface Recipe {
 }
 
 type MealEntryType = 'recipe' | 'custom' | 'dining-out';
-export type MealTime = 'breakfast' | 'lunch' | 'dinner' | 'side' | 'snack';
+export type MealTime = 'breakfast' | 'lunch' | 'starter' | 'dinner' | 'side' | 'snack';
 
 export interface MealEntry {
   id: string;

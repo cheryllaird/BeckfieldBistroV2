@@ -54,7 +54,7 @@ people can open — and live-sync across every member's devices (see §12).
   quantity, a unit, and the original text line it came from.
 - **Meal-plan entry** — a dated entry attaching either a saved recipe, a free-text
   "custom" meal, or a "dining out" note to a specific calendar date, with a
-  servings count and an optional meal time (breakfast / lunch / dinner / snack).
+  servings count and an optional meal time (breakfast / lunch / starter / dinner / side / snack).
 - **Shopping-list item** — a line of text, a category, which of the two lists it
   belongs to (**Immediate** or **Stock up**), a checked/in-basket flag, a sort
   order, an optional link back to the **meal sources** that contributed it, and
@@ -247,7 +247,7 @@ The planner answers "what are we eating, and when?"
 
 - **Three entry types per day:** a **saved recipe**, a **custom** free-text meal
   (not in the library), or a **dining-out** note with an optional location.
-- **Meal times:** each entry can be tagged breakfast / lunch / dinner / snack (or
+- **Meal times:** each entry can be tagged breakfast / lunch / starter / dinner / side / snack (or
   untimed), and entries on a day are ordered by meal time.
 - **Per-entry servings:** each planned meal carries its own servings count,
   independent of the recipe's default — this is what shopping quantities scale to.

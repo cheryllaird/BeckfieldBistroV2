@@ -17,9 +17,10 @@ interface Props {
 const MEAL_TIME_ORDER: Record<MealTime, number> = {
   breakfast: 0,
   lunch: 1,
-  dinner: 2,
-  side: 3,
-  snack: 4,
+  starter: 2,
+  dinner: 3,
+  side: 4,
+  snack: 5,
 };
 
 function ordinal(n: number) {
