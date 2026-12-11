@@ -25,7 +25,8 @@ for RECITATION, that content is never sent back to it in another form.
   of the ladder is unchanged (one `ocrGemini` call on the joined text, or the local parser).
 - **RECITATION covers the whole set.** A RECITATION on vision sends the joined OCR text to the
   local parser only, so a multi-page request still makes exactly one Gemini call in that case.
-- **No partial recipes.** A page after the first only starts OCR with `MIN_REMAINING_MS` left,
+- **No partial recipes.** A page after the first only starts OCR with enough time left
+  (`OCR_LATER_PAGE_MIN_MS`, 6 s since 2026-12-11; originally `MIN_REMAINING_MS`, 15 s),
   and each page must finish within the rest of the request budget. Otherwise, or if any page's
   OCR fails, the request fails ("too many pages to read in time",
   reason `ocr-too-many-pages`) rather than returning a recipe with pages missing.

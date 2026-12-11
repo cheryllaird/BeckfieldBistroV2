@@ -148,7 +148,8 @@ under 3.8 MB (ADR 0021).
 2. **OCR** — per page, in order: `preprocessForOcr(buffer)` →
    `getOcrEngine().recognize(...)`; the page texts are joined with a blank line
    (`combineOcrPages`: confidence weighted by text length) → `assessOcrQuality(ocr)`.
-   A page after the first starts only with `MIN_REMAINING_MS` left, and every page
+   A page after the first starts only with `OCR_LATER_PAGE_MIN_MS` (6 s) left (the worker is
+   warm by then; a cold first page measured 5 s in production), and every page
    must finish within what's left of `REQUEST_BUDGET_MS` (raced, so a slow page can't
    run into Vercel's limit and a bare 504). If either fails, a multi-page request ends
    as **`failed`** 422 "too many pages to read in time" (`ocr-too-many-pages`), never
