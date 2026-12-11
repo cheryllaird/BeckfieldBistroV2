@@ -3,7 +3,7 @@ import { Camera, Sparkles, WifiOff } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { ImageCropper } from '../../components/ImageCropper';
 import { CameraCapture } from '../../components/CameraCapture';
-import { generateId } from '../../lib/utils';
+import { generateId, readFileAsDataUrl } from '../../lib/utils';
 import { MAX_PAGES, TOO_MANY_PAGES_MESSAGE, type ImageExtractionStage } from '../../lib/recipeExtraction';
 import { ExtractionProgress } from './ExtractionProgress';
 import { PageList, type PhotoPage } from './PageList';
@@ -23,15 +23,6 @@ interface Props {
   /** Make one recipe from the pages, in order. */
   onExtract: (dataUrls: string[]) => void;
 }
-
-
-const readAsDataUrl = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 
 type PhotoOrigin = 'camera' | 'gallery';
 /** A photo waiting to be cropped, and where it came from (the next page comes from the same place). */
@@ -63,7 +54,7 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
     if (files.length === 0) return;
     // Pages past the 4th are refused, with a note saying why.
     setLimitNotice(files.length > free);
-    const read = await Promise.allSettled(files.slice(0, Math.max(0, free)).map(readAsDataUrl));
+    const read = await Promise.allSettled(files.slice(0, Math.max(0, free)).map(readFileAsDataUrl));
     // An unreadable file is skipped; the others keep their order.
     const urls = read.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
     if (urls.length) setCropQueue((q) => [...q, ...urls.map((dataUrl): Pending => ({ dataUrl, origin: 'gallery' }))]);
