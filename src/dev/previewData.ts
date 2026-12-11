@@ -56,6 +56,8 @@ export function previewState(today = new Date()): Partial<AppState> {
     user,
     termsAcceptedVersion: LEGAL.termsVersion,
     bistroMigrated: true,
+    // So New recipe shows its URL and Photo tabs (pick and crop work; reading a recipe needs the real API).
+    hasGeminiApiKey: true,
     activeBistroId: null,
     bistros: {
       [PREVIEW_UID]: {
