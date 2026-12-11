@@ -233,8 +233,9 @@ export const REQUEST_BUDGET_MS = 50_000;
 // OCR reserve on the photo path): on 2026-12-07 the fallback needed 26 s while
 // the primary hung for 38–49 s (#275).
 export const PRIMARY_CALL_TIMEOUT_MS = 12_000;
-// Don't start a Gemini call or OCR with less than this left: neither reliably
-// finishes in less, so starting would only push the request into Vercel's limit.
+// Don't start a Gemini call with less than this left: it doesn't reliably finish
+// in less, so starting would only push the request into Vercel's limit. OCR has
+// its own minimums (OCR_START_MIN_MS, OCR_LATER_PAGE_MIN_MS).
 export const MIN_REMAINING_MS = 15_000;
 // Held back from photo vision for OCR (#296). Without it a slow fallback could
 // use the whole budget, so a hang or a RECITATION block ended as "busy, try
@@ -248,6 +249,13 @@ export const OCR_RESERVE_MS = MIN_REMAINING_MS;
 // in all, yet page 2 wasn't started with 13.7 s left under the old 15 s gate.
 // Starting is safe either way, as every page is raced against the budget.
 export const OCR_LATER_PAGE_MIN_MS = 6_000;
+// Least time left to start OCR at all (the first page, cold worker). Kept well
+// under OCR_RESERVE_MS: a fallback that hangs to its cap is aborted a little
+// late, so the reserve is never quite all there afterwards. With the gate equal
+// to the reserve, every such hang ended as "busy" with 14.5 s left (2026-12-11,
+// 18:12 and 18:14 UTC). A cold first page took 5–9 s in production that day,
+// and OCR is raced against the budget, so starting can't overrun it.
+export const OCR_START_MIN_MS = 10_000;
 
 // RECITATION — Gemini blocks a candidate when its OUTPUT reproduces copyrighted
 // material (published cookbooks, recipe sites) too closely. It is the generated
@@ -725,11 +733,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    // Out of time for OCR (a cold Tesseract start alone can take 10–20 s): stop
-    // here rather than run into Vercel's 60 s limit. The user is told why vision
+    // Out of time for OCR (OCR_START_MIN_MS): stop here rather than run into
+    // Vercel's 60 s limit. The user is told why vision
     // failed (a RECITATION block is not "try again", #296); with no vision error,
     // "busy, try again".
-    if (remainingMs() < MIN_REMAINING_MS) {
+    if (remainingMs() < OCR_START_MIN_MS) {
       fallbackReasons.push('ocr-deadline');
       log.info('deadline reached before OCR');
       await finish('failed', fallbackReasons);
