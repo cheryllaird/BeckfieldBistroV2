@@ -1,13 +1,16 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { NewRecipePage } from './index';
 import { useStore } from '../../store';
 import { RecipeExtractionError } from '../../lib/recipeExtraction';
+import { RecipeSaveRefusedError } from '../../lib/recipeSaveErrors';
 
 vi.mock('../../lib/firestore');
 vi.mock('../../lib/idbStorage');
+const reportError = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/errorReporting', () => ({ reportError }));
 
 const extractRecipeFromUrl = vi.fn();
 const extractRecipeFromImages = vi.fn();
@@ -128,5 +131,58 @@ describe('NewRecipePage photo pages (#277)', () => {
 
     const [, extraPages] = addRecipe.mock.calls[0] as unknown as [unknown, string[]];
     expect(extraPages).toEqual([]);
+  });
+});
+
+describe('NewRecipePage save after a Firestore crash (ADR 0027)', () => {
+  async function saveManualRecipe() {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/recipes/new']}>
+        <Routes>
+          <Route path="/recipes/new" element={<NewRecipePage />} />
+          <Route path="/recipes" element={<p>Library</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Manual' }));
+    await user.type(screen.getByPlaceholderText('e.g. Spaghetti Carbonara'), 'Soup');
+    await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+  }
+
+  beforeEach(() => {
+    reportError.mockReset();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('goes to the library when the recipe was kept to send after the restart', async () => {
+    useStore.setState({ addRecipe: vi.fn(async () => { throw new RecipeSaveRefusedError(true); }) });
+    await saveManualRecipe();
+    expect(await screen.findByText('Library')).toBeInTheDocument();
+  });
+
+  it('asks for a restart, and reports it, when the recipe could not be kept', async () => {
+    const refused = new RecipeSaveRefusedError(false);
+    useStore.setState({ addRecipe: vi.fn(async () => { throw refused; }) });
+    await saveManualRecipe();
+    expect(await screen.findByText(/the app needs to restart/)).toBeInTheDocument();
+    expect(reportError).toHaveBeenCalledWith(refused, 'newRecipe.save');
+  });
+
+  it('reports any other save failure, so it shows up in the logs', async () => {
+    const err = new Error('boom');
+    useStore.setState({ addRecipe: vi.fn(async () => { throw err; }) });
+    await saveManualRecipe();
+    expect(await screen.findByText('Recipe not saved. Try again in a moment.')).toBeInTheDocument();
+    expect(reportError).toHaveBeenCalledWith(err, 'newRecipe.save');
+  });
+
+  it('reports only the code of a Firestore error, never its message', async () => {
+    const err = Object.assign(new Error('Unsupported field value in field title'), { code: 'invalid-argument' });
+    useStore.setState({ addRecipe: vi.fn(async () => { throw err; }) });
+    await saveManualRecipe();
+    await screen.findByText(/too large to save/);
+    const [sent] = reportError.mock.calls[0] as [Error];
+    expect(sent.message).toBe('recipe save failed: invalid-argument');
   });
 });

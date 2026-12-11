@@ -62,6 +62,16 @@ describe('reportError', () => {
     expect(sentBody().tag).toBe(SDK_CRASH_TAG);
   });
 
+  it('reports an SDK crash once per page, leaving the budget for what fails next (ADR 0027)', async () => {
+    const crash = () => new Error('FIRESTORE (12.19.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: ca9)');
+    for (let i = 0; i < 10; i++) await reportError(crash(), 'window.unhandledrejection');
+    await reportError(new Error('save failed'), 'newRecipe.save');
+
+    expect(authedFetch).toHaveBeenCalledTimes(2);
+    expect(sentBody(0).tag).toBe(SDK_CRASH_TAG);
+    expect(sentBody(1)).toMatchObject({ message: 'Error: save failed', context: 'newRecipe.save' });
+  });
+
   it(`sends at most ${MAX_REPORTS_PER_SESSION} reports per session`, async () => {
     for (let i = 0; i < MAX_REPORTS_PER_SESSION + 5; i++) await reportError(new Error(`e${i}`), 'render');
     expect(authedFetch).toHaveBeenCalledTimes(MAX_REPORTS_PER_SESSION);

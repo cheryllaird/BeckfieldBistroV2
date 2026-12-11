@@ -9,7 +9,8 @@ import { authedFetch, NetworkError } from './apiClient';
 //
 // Best-effort and never queued: development and test builds, a signed-out
 // user, an offline device and expected network failures send nothing, and at
-// most 10 reports go out per page load. It never throws.
+// most 10 reports go out per page load, only one of them a Firestore SDK
+// crash. It never throws.
 
 export const MAX_REPORTS_PER_SESSION = 10;
 const MAX_MESSAGE = 500;
@@ -20,10 +21,14 @@ const MAX_BODY_BYTES = 4000;
 export const SDK_CRASH_TAG = 'firestore-sdk-crash';
 
 let sent = 0;
+// One SDK crash throws from every listener at once: report it once per page, so
+// it doesn't use up the page's budget and hide what fails next (ADR 0027).
+let crashReported = false;
 
 /** For tests: reset the per-session cap. */
 export function resetErrorReporting(): void {
   sent = 0;
+  crashReported = false;
 }
 
 // Failures of the connection rather than the app: nothing to fix, and they
@@ -63,6 +68,10 @@ export async function reportError(err: unknown, context: string, tag?: string): 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
     const crashTag = `${rawMessage}\n${rawStack ?? ''}`.includes('INTERNAL ASSERTION FAILED') ? SDK_CRASH_TAG : undefined;
+    if (crashTag) {
+      if (crashReported) return;
+      crashReported = true;
+    }
     const message = rawMessage.slice(0, MAX_MESSAGE);
     let stack = rawStack?.slice(0, MAX_STACK);
     const body = () => JSON.stringify({ message, context, ...(stack && { stack }), ...((tag ?? crashTag) && { tag: tag ?? crashTag }) });

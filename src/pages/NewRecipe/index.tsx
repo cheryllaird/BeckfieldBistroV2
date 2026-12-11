@@ -6,6 +6,8 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { generateId, sortSourcesByRecentUse } from '../../lib/utils';
 import { NetworkError } from '../../lib/apiClient';
+import { reportError } from '../../lib/errorReporting';
+import { RecipeSaveRefusedError } from '../../lib/recipeSaveErrors';
 import { editedFields } from '../../lib/recipeEdits';
 import { extractRecipeFromImages, extractRecipeFromUrl, resizeImage, ORIGINAL_IMAGE_RESIZE, RecipeExtractionError, type ImageExtractionStage } from '../../lib/recipeExtraction';
 import type { ImportMeta, Recipe } from '../../types';
@@ -152,15 +154,21 @@ export function NewRecipePage() {
         navigate('/recipes');
       }
     } catch (err) {
-      if (err instanceof Error && err.message === 'SAVE_TIMEOUT') {
-        // Queued offline: it will save, so it counts as saved.
+      const refused = err instanceof RecipeSaveRefusedError ? err : null;
+      if (refused?.kept || (err instanceof Error && err.message === 'SAVE_TIMEOUT')) {
+        // Queued offline, or kept on this device after a Firestore crash and sent
+        // once the app has restarted (ADR 0027): it will save, so it counts as saved.
         if (!isEditMode) importTracking.saved(extractionRef.current?.method ?? 'manual');
         navigate(isEditMode && existingRecipe ? `/recipes/${existingRecipe.id}` : '/recipes');
       } else {
         console.error('Failed to save recipe:', err);
         const code = (err as { code?: string })?.code;
+        // A Firestore error's message can name recipe fields: send only its code.
+        void reportError(code ? new Error(`recipe save failed: ${code}`) : err, 'newRecipe.save');
         setSaveError(
-          code === 'permission-denied'
+          refused
+            ? 'Recipe not saved: the app needs to restart. Close and reopen it, then try again.'
+            : code === 'permission-denied'
             ? 'Your session has expired. Please sign in again to save recipes.'
             : code === 'invalid-argument' || code === 'resource-exhausted'
             ? 'This recipe is too large to save (likely the photo). Try a smaller image.'
