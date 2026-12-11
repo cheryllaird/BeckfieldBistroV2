@@ -1,3 +1,6 @@
+// Lives in api/_tests/ (not beside the handler) because Vercel deploys every
+// file directly in api/ as a function, tests included, and the plan's
+// function limit is already reached.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
@@ -41,7 +44,7 @@ const fakeDb = vi.hoisted(() => {
 });
 
 const getUser = vi.fn();
-vi.mock('./_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
+vi.mock('../_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
 vi.mock('firebase-admin/firestore', () => ({
   getFirestore: () => fakeDb,
   FieldValue: { delete: () => undefined, arrayRemove: () => [] },
@@ -49,7 +52,7 @@ vi.mock('firebase-admin/firestore', () => ({
 const deleteUser = vi.fn(async () => {});
 vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ deleteUser }) }));
 
-import handler from './delete-account';
+import handler from '../delete-account';
 
 function call() {
   const res = { status: vi.fn(), json: vi.fn() };

@@ -29,6 +29,13 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-11: A new test file in api/ broke the Vercel deploy
+- **Status:** open
+- **Who:** agent (build-ready, #279)
+- **Task:** account-deletion test for recipe pages (PR #293)
+- **Friction:** `api/delete-account.test.ts` passed lint, typecheck, tests and build locally and in CI, but the Vercel preview failed. `main` already has exactly 12 `.ts` files directly in `api/` (8 handlers + 4 tests), and Vercel counts every one as a function, tests included, so a 13th went over the plan's function limit (my diagnosis by counting; the Vercel logs weren't reachable from the agent session). Nothing in AGENTS.md or CI warns about it; it took two failed deploys to spot. Moved the test to `api/_tests/` (underscore folders aren't deployed).
+- **Suggested fix:** move the existing `api/*.test.ts` files into `api/_tests/`, say in AGENTS.md "tests for `api/` go in `api/_tests/`; every file directly in `api/` is a deployed function", and add a CI step that fails when `api/*.ts` (excluding tests) exceeds the limit.
+
 ### 2026-12-09: Fake API key in a test fixture tripped the history secret scan
 - **Status:** open
 - **Who:** agent (build-ready, #280)

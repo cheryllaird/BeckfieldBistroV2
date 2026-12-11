@@ -31,7 +31,7 @@ and recipe sharing read only `originalImage`.
   `users/{uid}` (`api/migrate-bistro.ts`) copies recipe docs, not subcollections.
 - Rules: already covered by `match /bistros/{bid}/{collection}/{document=**}` (members only),
   so no rules change. Account deletion already removes them: `recursiveDelete` on
-  `bistros/{uid}` and `users/{uid}` (ADR 0011), now covered by `api/delete-account.test.ts`.
+  `bistros/{uid}` and `users/{uid}` (ADR 0011), now covered by `api/_tests/delete-account.test.ts`.
 - `pageCount` is member-writable, so every reader clamps it to 1..4 (`safePageCount`,
   `src/lib/recipePages.ts`) before looping over pages.
 - Shared copies keep page 1 only (`api/_utils/shareRules.ts` passes no `pageCount`).
