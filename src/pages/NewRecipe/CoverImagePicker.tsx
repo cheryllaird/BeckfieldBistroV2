@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader, Camera, X, Link, UtensilsCrossed } from 'lucide-react';
+import { Loader, Camera, X, Link, Upload, UtensilsCrossed } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { resizeImage } from '../../lib/recipeExtraction';
+import { readFileAsDataUrl } from '../../lib/utils';
 import { ImageCropper } from '../../components/ImageCropper';
 import { CameraCapture } from '../../components/CameraCapture';
 
@@ -12,7 +13,10 @@ interface Props {
   onChange: (value: string) => void;
 }
 
-/** Cover image preview plus "take photo" / "enter URL" choices for the recipe form. */
+/**
+ * Cover image preview plus the same choices as a photo import — take a photo or
+ * pick one from the gallery (both cropped, then resized) — or paste an image URL.
+ */
 export function CoverImagePicker({ value: coverImage, onChange: setCoverImage }: Props) {
   const [coverPhotoLoading, setCoverPhotoLoading] = useState(false);
   const [coverCropSrc, setCoverCropSrc] = useState<string | null>(null);
@@ -21,10 +25,12 @@ export function CoverImagePicker({ value: coverImage, onChange: setCoverImage }:
   const [showUrlEntry, setShowUrlEntry] = useState(false);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const [imgError, setImgError] = useState(false);
+  const [readError, setReadError] = useState(false);
   useEffect(() => { setImgError(false); }, [coverImage]);
 
   const handleCoverCropConfirm = async (croppedDataUrl: string) => {
     setCoverCropSrc(null);
+    setReadError(false);
     setCoverPhotoLoading(true);
     try {
       const resized = await resizeImage(croppedDataUrl);
@@ -33,6 +39,19 @@ export function CoverImagePicker({ value: coverImage, onChange: setCoverImage }:
       setShowUrlEntry(false);
     } finally {
       setCoverPhotoLoading(false);
+    }
+  };
+
+  const handleGalleryFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setShowCoverActions(false);
+    setReadError(false);
+    try {
+      setCoverCropSrc(await readFileAsDataUrl(file));
+    } catch {
+      setReadError(true);
     }
   };
 
@@ -70,7 +89,7 @@ export function CoverImagePicker({ value: coverImage, onChange: setCoverImage }:
           </div>
         )}
 
-        {/* Main action button — expands to two choices */}
+        {/* Main action button — expands to three choices */}
         {!showCoverActions && !showUrlEntry && (
           <Button
             type="button"
@@ -87,32 +106,36 @@ export function CoverImagePicker({ value: coverImage, onChange: setCoverImage }:
           </Button>
         )}
 
-        {/* Two inline choices */}
+        {/* Inline choices: camera, gallery, URL */}
         {showCoverActions && (
-          <div className="flex gap-2">
+          <div className="flex gap-2 items-center">
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              className="flex-1"
+              className="flex-1 whitespace-nowrap"
               onClick={() => {
                 setShowCoverActions(false);
                 setShowCoverCamera(true);
               }}
             >
-              <Camera size={13} /> Take photo
+              <Camera size={13} className="shrink-0" /> Take photo
             </Button>
+            <label className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-[20px] bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 active:bg-slate-100 shadow-sm cursor-pointer select-none transition-all duration-150 whitespace-nowrap">
+              <Upload size={13} className="shrink-0" /> Gallery
+              <input type="file" accept="image/*" className="hidden" onChange={handleGalleryFile} data-testid="cover-gallery" />
+            </label>
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              className="flex-1"
+              className="flex-1 whitespace-nowrap"
               onClick={() => {
                 setShowCoverActions(false);
                 setShowUrlEntry(true);
               }}
             >
-              <Link size={13} /> Enter URL
+              <Link size={13} className="shrink-0" /> URL
             </Button>
             <button
               type="button"
@@ -124,6 +147,8 @@ export function CoverImagePicker({ value: coverImage, onChange: setCoverImage }:
             </button>
           </div>
         )}
+
+        {readError && <p className="text-xs text-red-500">Couldn't read that photo. Try another one.</p>}
 
         {/* URL entry */}
         {showUrlEntry && (

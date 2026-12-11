@@ -143,6 +143,10 @@ other page of a multi-page import is kept too, in the same leaner form, and save
 alongside the recipe (not inside it, so the recipe stays small; ADR 0026). Recipes
 shared with someone keep page 1 only.
 
+In the recipe form the cover can be set or replaced the same ways a recipe is captured:
+**Take photo** or **Gallery** (either is cropped, then resized), or **URL** to paste an
+image link.
+
 ### 3.3 Faithfulness rules (applies to every AI path)
 Extraction is tuned to mirror the source, not "improve" it:
 

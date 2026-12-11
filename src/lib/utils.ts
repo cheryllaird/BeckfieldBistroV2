@@ -103,3 +103,12 @@ export function sortSourcesByRecentUse(
       return ua < ub ? 1 : ua > ub ? -1 : 0;
     });
 }
+
+/** Reads a picked file (e.g. a gallery photo) as a data: URL. */
+export const readFileAsDataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });

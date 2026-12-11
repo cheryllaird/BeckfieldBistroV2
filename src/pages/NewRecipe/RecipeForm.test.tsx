@@ -27,7 +27,7 @@ describe('RecipeForm cover image', () => {
   it('saves a pasted image URL as the cover', async () => {
     const { onSave, user } = renderForm();
     await user.click(screen.getByRole('button', { name: 'Add cover photo / URL' }));
-    await user.click(screen.getByRole('button', { name: /enter url/i }));
+    await user.click(screen.getByRole('button', { name: 'URL' }));
     await user.type(screen.getByPlaceholderText('Paste an image URL…'), 'https://img.example.com/a.jpg');
     expect(screen.getByAltText('Cover preview')).toHaveAttribute('src', 'https://img.example.com/a.jpg');
 
@@ -47,7 +47,7 @@ describe('RecipeForm cover image', () => {
     await user.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);
     expect(screen.queryByRole('button', { name: /take photo/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add cover photo / URL' }));
-    await user.click(screen.getByRole('button', { name: /enter url/i }));
+    await user.click(screen.getByRole('button', { name: 'URL' }));
     await user.click(screen.getByRole('button', { name: 'Done entering URL' }));
     expect(screen.queryByPlaceholderText('Paste an image URL…')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add cover photo / URL' })).toBeInTheDocument();
@@ -66,6 +66,27 @@ describe('RecipeForm cover image', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save recipe' }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ coverImage: resized }));
+  });
+
+  it('picks, crops and resizes a gallery photo as the cover', async () => {
+    const { onSave, user } = renderForm();
+    await user.click(screen.getByRole('button', { name: 'Add cover photo / URL' }));
+    const photo = new File(['dish'], 'dish.png', { type: 'image/png' });
+    await user.upload(screen.getByLabelText('Gallery'), photo);
+    await user.click(await screen.findByRole('button', { name: 'Fake crop' }));
+
+    const resized = 'data:image/png;base64,ZGlzaA==#cropped#resized';
+    expect(await screen.findByAltText('Cover preview')).toHaveAttribute('src', resized);
+    await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ coverImage: resized }));
+  });
+
+  it('offers camera, gallery and URL, like a photo import', async () => {
+    const { user } = renderForm();
+    await user.click(screen.getByRole('button', { name: 'Add cover photo / URL' }));
+    expect(screen.getByRole('button', { name: 'Take photo' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Gallery')).toHaveAttribute('accept', 'image/*');
+    expect(screen.getByRole('button', { name: 'URL' })).toBeInTheDocument();
   });
 
   it('removing the cover opens the URL entry and saves no cover', async () => {
