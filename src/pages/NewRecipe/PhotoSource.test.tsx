@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PhotoSource } from './PhotoSource';
 
-// The real cropper needs a canvas; this one confirms the photo as picked.
+// The real cropper needs a canvas; this one confirms the photo as picked, or
+// as `cropTo` when a test sets it (a re-crop that changed the photo).
+let cropTo: string | null = null;
 vi.mock('../../components/ImageCropper', () => ({
   ImageCropper: ({ src, onConfirm, onCancel, confirmLabel, choice }: {
     src: string;
@@ -20,7 +22,7 @@ vi.mock('../../components/ImageCropper', () => ({
           {choice.secondary && <button onClick={() => choice.secondary?.onConfirm(src)}>{choice.secondary.label}</button>}
         </>
       ) : (
-        <button onClick={() => onConfirm(src)}>{confirmLabel}</button>
+        <button onClick={() => onConfirm(cropTo ?? src)}>{confirmLabel}</button>
       )}
       <button onClick={onCancel}>Cancel crop</button>
     </div>
@@ -77,6 +79,7 @@ async function addPages(user: ReturnType<typeof userEvent.setup>, container: HTM
 
 beforeEach(() => {
   shots = 0;
+  cropTo = null;
   onExtract.mockReset();
   onPageAdded.mockReset();
   onPagesChanged.mockReset();
@@ -245,6 +248,87 @@ describe('PhotoSource: several pages', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove page 2' }));
     await waitFor(() => expect(onPagesChanged).toHaveBeenCalled());
+  });
+});
+
+describe('PhotoSource: reordering and cropping pages', () => {
+  const pageSrcs = () =>
+    within(screen.getByRole('list', { name: 'Recipe pages' }))
+      .getAllByRole('img')
+      .map((t) => t.getAttribute('src'));
+
+  it('moving a page changes its number and the order sent to be read', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSource();
+    await addPages(user, container, ['one', 'two', 'three']);
+    onPagesChanged.mockClear();
+
+    await user.click(screen.getByRole('button', { name: 'Move page 3 earlier' }));
+    expect(pageSrcs()).toEqual(['one', 'three', 'two'].map(dataUrlOf));
+    expect(screen.getByAltText('Page 2')).toHaveAttribute('src', dataUrlOf('three'));
+    expect(onPagesChanged).toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Move page 1 later' }));
+    expect(pageSrcs()).toEqual(['three', 'one', 'two'].map(dataUrlOf));
+
+    await user.click(screen.getByRole('button', { name: 'Create recipe from 3 pages' }));
+    expect(onExtract).toHaveBeenCalledWith(['three', 'one', 'two'].map(dataUrlOf));
+  });
+
+  it('the first page cannot move earlier and the last cannot move later', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSource();
+    await addPages(user, container, ['one', 'two']);
+    expect(screen.getByRole('button', { name: 'Move page 1 earlier' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move page 2 later' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move page 1 later' })).toBeEnabled();
+  });
+
+  it('pages can be reordered from the keyboard', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSource();
+    await addPages(user, container, ['one', 'two']);
+    screen.getByRole('button', { name: 'Move page 2 earlier' }).focus();
+    await user.keyboard('{Enter}');
+    expect(pageSrcs()).toEqual(['two', 'one'].map(dataUrlOf));
+  });
+
+  it('cropping a page replaces that page only, in place', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSource();
+    await addPages(user, container, ['one', 'two', 'three']);
+
+    await user.click(screen.getByRole('button', { name: 'Crop page 2' }));
+    cropTo = dataUrlOf('two-cropped');
+    await user.click(screen.getByRole('button', { name: 'Save crop' }));
+
+    expect(pageSrcs()).toEqual(['one', 'two-cropped', 'three'].map(dataUrlOf));
+    await user.click(screen.getByRole('button', { name: 'Create recipe from 3 pages' }));
+    expect(onExtract).toHaveBeenCalledWith(['one', 'two-cropped', 'three'].map(dataUrlOf));
+    expect(onPageAdded).toHaveBeenCalledTimes(3); // a re-crop is not a new page
+  });
+
+  it('a cancelled re-crop leaves the page as it was', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSource();
+    await addPages(user, container, ['one', 'two']);
+    await user.click(screen.getByRole('button', { name: 'Crop page 1' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel crop' }));
+    expect(pageSrcs()).toEqual(['one', 'two'].map(dataUrlOf));
+  });
+
+  it('a single photo can be cropped again before making the recipe', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSource();
+    await user.upload(galleryInput(container), [photo('one')]);
+    await user.click(await screen.findByRole('button', { name: 'Add next page' }));
+
+    await user.click(screen.getByRole('button', { name: 'Crop photo' }));
+    cropTo = dataUrlOf('one-cropped');
+    await user.click(screen.getByRole('button', { name: 'Save crop' }));
+    expect(screen.getByAltText('Recipe photo')).toHaveAttribute('src', dataUrlOf('one-cropped'));
+    await user.click(screen.getByRole('button', { name: 'Create recipe' }));
+    expect(onExtract).toHaveBeenCalledWith([dataUrlOf('one-cropped')]);
   });
 });
 

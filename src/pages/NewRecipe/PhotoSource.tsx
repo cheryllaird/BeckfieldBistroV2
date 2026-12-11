@@ -10,6 +10,7 @@ import { PageList, type PhotoPage } from './PageList';
 import { SinglePage } from './SinglePage';
 import { AddPageButtons } from './AddPageButtons';
 import { ADD_NEXT_PAGE, createLabel, pageChoice } from './pageChoice';
+import { movePage, replacePage } from './pageEdits';
 
 interface Props {
   isOnline: boolean;
@@ -54,6 +55,9 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
   const [galleryInput, setGalleryInput] = useState<HTMLInputElement | null>(null);
   const [showCamera, setShowCamera] = useState(false);
   const [limitNotice, setLimitNotice] = useState(false);
+  // The page being cropped again, if any.
+  const [recropId, setRecropId] = useState<string | null>(null);
+  const recropPage = pages.find((p) => p.id === recropId);
 
   const free = MAX_PAGES - pages.length - cropQueue.length;
 
@@ -97,6 +101,16 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
     setPages((p) => p.filter((page) => page.id !== id));
     setLimitNotice(false);
     onPagesChanged();
+  };
+
+  const editPages = (edit: (p: PhotoPage[]) => PhotoPage[]) => {
+    setPages(edit);
+    onPagesChanged();
+  };
+  const pageActions = {
+    onRemove: removePage,
+    onMove: (id: string, by: -1 | 1) => editPages((p) => movePage(p, id, by)),
+    onCrop: setRecropId,
   };
 
   if (!isOnline) {
@@ -148,6 +162,17 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
           }}
           choice={offerChoice ? pageChoice(pageCount, addAndContinue, addPage) : undefined}
         />
+      ) : recropPage ? (
+        <ImageCropper
+          key={recropPage.id}
+          src={recropPage.dataUrl}
+          confirmLabel="Save crop"
+          onCancel={() => setRecropId(null)}
+          onConfirm={(dataUrl) => {
+            setRecropId(null);
+            editPages((p) => replacePage(p, recropPage.id, dataUrl));
+          }}
+        />
       ) : isExtracting ? (
         <div className="flex flex-col items-center gap-4 border-2 border-dashed rounded-2xl p-8 border-amber-300 bg-amber-50">
           <ExtractionProgress stage={stage} />
@@ -165,6 +190,7 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
         <SinglePage
           page={pages[0]}
           onRemove={removePage}
+          onCrop={setRecropId}
           action={createButton}
           addControls={pickers('Camera', 'Gallery', 'flex-1')}
         />
@@ -172,19 +198,19 @@ export function PhotoSource({ isOnline, isExtracting, stage, error, onPageAdded,
         <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3">
           <div>
             <p className="text-sm font-medium text-slate-700">{pages.length} pages · 1 recipe</p>
-            <p className="text-xs text-slate-500">Add each page in order. We'll put them together as one recipe.</p>
+            <p className="text-xs text-slate-500">Put the pages in order with the arrows. We'll make one recipe from them.</p>
           </div>
           <PageList
             pages={pages}
-            onRemove={removePage}
+            {...pageActions}
             addTile={
               pages.length < MAX_PAGES ? (
-                <div role="group" aria-label={ADD_NEXT_PAGE} className="aspect-[3/4] flex flex-col justify-center gap-1.5 p-1.5 rounded-xl border-2 border-dashed border-slate-200">
+                <div role="group" aria-label={ADD_NEXT_PAGE} className="h-full min-h-40 flex flex-col justify-center gap-1.5 p-1.5 rounded-xl border-2 border-dashed border-slate-200">
                   <p className="text-center text-xs font-medium text-slate-600">{ADD_NEXT_PAGE}</p>
                   {pickers('Camera', 'Gallery')}
                 </div>
               ) : (
-                <div className="aspect-[3/4] flex items-center justify-center p-2 rounded-xl border-2 border-dashed border-slate-200 text-center text-xs text-slate-400">
+                <div className="h-full min-h-40 flex items-center justify-center p-2 rounded-xl border-2 border-dashed border-slate-200 text-center text-xs text-slate-400">
                   {TOO_MANY_PAGES_MESSAGE}
                 </div>
               )

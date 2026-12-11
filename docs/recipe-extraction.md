@@ -45,7 +45,7 @@ as OCR text) — that would circumvent the filter.
 | Layer | File | Responsibility |
 |-------|------|----------------|
 | Client wrapper | `src/lib/recipeExtraction.ts` | Resize pages, keep the body under the size limit, attach auth token, POST to the API, surface errors |
-| Client UI | `src/pages/NewRecipe/index.tsx`, `PhotoSource.tsx`, `PageList.tsx` | URL entry; capture/crop up to 4 pages as a numbered list; call the wrapper, populate the editable form |
+| Client UI | `src/pages/NewRecipe/index.tsx`, `PhotoSource.tsx`, `PageList.tsx` | URL entry; capture/crop up to 4 pages as a numbered list the user can reorder and re-crop (`pageEdits.ts`); call the wrapper, populate the editable form |
 | Photo input | `api/_utils/photoInput.ts` | Validates `images` (1–4 pages, image types, base64) and the legacy `base64` body |
 | API handler | `api/extract-recipe.ts` | Auth, key decryption, the full method ladders, analytics, response shaping |
 | OCR module | `api/_utils/ocr.ts` | Image preprocessing, Tesseract engine, quality gate |

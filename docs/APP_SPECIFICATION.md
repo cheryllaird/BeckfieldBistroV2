@@ -128,8 +128,11 @@ next page's cropper offers **Create recipe from N pages** or Add next page again
 the 4th page the second choice is **Review pages**. Photos picked together from the
 gallery are added one by one ("Add page N"), and the last one gets the same choice.
 Backing out of the camera or picker shows the pages: one large with Create recipe,
-or two or more as numbered thumbnails headed "N pages · 1 recipe", each removable,
-with "Add next page" (camera or gallery). The limit is only mentioned once it's
+or two or more as numbered thumbnails headed "N pages · 1 recipe", with "Add next
+page" (camera or gallery). Any page can be removed or cropped again (the crop
+replaces that page only), and each thumbnail has earlier/later arrow buttons to put
+the pages in order (touch and keyboard); the numbers follow, and the pages are read
+in that order. Rotation and automatic ordering are not offered. The limit is only mentioned once it's
 reached. All pages are read together as one recipe; a 5th is refused ("Up to 4
 pages"), and a set too large to send even after re-compressing asks the user to
 remove a page. If the pages can't
