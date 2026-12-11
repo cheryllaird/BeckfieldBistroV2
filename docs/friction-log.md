@@ -33,7 +33,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Status:** open
 - **Who:** agent (diagnosing "Recipe isn't saving" after #297/#298 deployed)
 - **Task:** finding why a recipe save failed with "Recipe not saved. Try again in a moment."
-- **Friction:** the save failure was only `console.error`ed, and the page's 10 error reports had already gone on one Firestore crash (every listener rejects at once). The logs therefore showed nothing after the import, so the cause had to be inferred and the user asked which message they saw. Fixed in this PR (one crash report per page; save failures reported). Still open: we can't tell from the logs whether the deploy-time crash happens in the unloading page or the new one.
+- **Friction:** the save failure was only `console.error`ed, and the page's 10 error reports had already gone on one Firestore crash (every listener rejects at once). The logs therefore showed nothing after the import, so the cause had to be inferred and the user asked which message they saw. Fixed in #300 (one crash report per page; save failures reported). Still open: we can't tell from the logs whether the deploy-time crash happens in the unloading page or the new one.
 - **Suggested fix:** include a `pageUnloading` flag in SDK-crash reports so the deploy-reload theory can be confirmed or ruled out from the logs.
 
 ### 2026-12-11: "High demand" error hid our own budget bug; no per-page OCR timings to size a reserve
