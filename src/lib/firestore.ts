@@ -5,6 +5,8 @@ import {
   setDoc,
   deleteDoc,
   deleteField,
+  getDocs,
+  getDocsFromCache,
   writeBatch,
   addDoc,
   enableNetwork,
@@ -16,6 +18,7 @@ import type { ShoppingItemPatch } from './shoppingSync';
 import type { User } from 'firebase/auth';
 import { authedFetch } from './apiClient';
 import { reportError } from './errorReporting';
+import { safePageCount } from './recipePages';
 import {
   forgetUnsentWrite,
   readUnsentWrites,
@@ -401,8 +404,71 @@ export function saveRecipe(bistroId: string, recipe: Recipe): Promise<void> {
   return Promise.race([writePromise, timeout]);
 }
 
-export function deleteRecipeDoc(bistroId: string, id: string): void {
+/** Pages 2..N of a photo import (page 1 is the recipe's `originalImage`), ADR 0026. */
+const recipePagesCol = (bistroId: string, recipeId: string) =>
+  collection(db!, _root, bistroId, 'recipes', recipeId, 'pages');
+
+/** Ids of a recipe's extra page docs: "2".."pageCount". */
+const extraPageIds = (pageCount: number | undefined) =>
+  Array.from({ length: safePageCount(pageCount) - 1 }, (_, i) => String(i + 2));
+
+interface RecipePageDoc {
+  n: number;
+  dataUrl: string;
+}
+
+/**
+ * Saves pages 2..N of a photo import, one doc each, so the recipe doc itself
+ * stays well under Firestore's 1 MiB limit. `pages[0]` is page 2.
+ */
+export function saveRecipePages(bistroId: string, recipeId: string, pages: string[]): void {
   ensureFirestoreOnline();
+  pages.forEach((dataUrl, i) => {
+    const page: RecipePageDoc = { n: i + 2, dataUrl };
+    fireAndForget(() => setDoc(doc(recipePagesCol(bistroId, recipeId), String(page.n)), page));
+  });
+}
+
+const pagesFrom = (docs: { id: string; data: () => unknown }[], ids: string[]) => {
+  const byId = new Map(docs.map((d) => [d.id, (d.data() as Partial<RecipePageDoc>).dataUrl]));
+  return ids.map((id) => (typeof byId.get(id) === 'string' ? (byId.get(id) as string) : null));
+};
+
+/**
+ * Pages 2..pageCount of a recipe, in order; `null` for a page that can't be
+ * had (not on this device while offline, or missing). Reads the local cache
+ * first, so pages saved or viewed on this device open offline, and only asks
+ * the server for what the cache lacks.
+ */
+export async function loadRecipePages(bistroId: string, recipeId: string, pageCount: number): Promise<(string | null)[]> {
+  const ids = extraPageIds(pageCount);
+  if (!db || ids.length === 0) return ids.map(() => null);
+  const col = recipePagesCol(bistroId, recipeId);
+  let pages: (string | null)[] = ids.map(() => null);
+  try {
+    pages = pagesFrom((await getDocsFromCache(col)).docs, ids);
+  } catch {
+    // Nothing cached yet: fall through to the server.
+  }
+  if (pages.every(Boolean) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return pages;
+  try {
+    ensureFirestoreOnline();
+    // A stuck connection must not leave the viewer loading for ever.
+    const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('PAGES_TIMEOUT')), 10_000));
+    const fromServer = pagesFrom((await Promise.race([getDocs(col), timeout])).docs, ids);
+    return pages.map((p, i) => p ?? fromServer[i]);
+  } catch (err) {
+    logFirestoreError(err);
+    return pages;
+  }
+}
+
+/** Deletes a recipe and, for a multi-page photo import, its extra page docs. */
+export function deleteRecipeDoc(bistroId: string, id: string, pageCount?: number): void {
+  ensureFirestoreOnline();
+  for (const pageId of extraPageIds(pageCount)) {
+    fireAndForget(() => deleteDoc(doc(recipePagesCol(bistroId, id), pageId)));
+  }
   fireAndForget(() => deleteDoc(doc(recipesCol(bistroId), id)));
 }
 

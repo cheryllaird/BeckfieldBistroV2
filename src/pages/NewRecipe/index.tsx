@@ -63,7 +63,8 @@ export function NewRecipePage() {
 
   // Snapshot of the last successful extraction, kept to record on save how the
   // recipe was imported and what the user corrected. A new extraction replaces it.
-  const extractionRef = useRef<{ method: 'url' | 'photo'; extractionMethod?: string; draft: Partial<Recipe> } | null>(null);
+  // extraPages: pages 2..N of a photo import, kept with the recipe (ADR 0026).
+  const extractionRef = useRef<{ method: 'url' | 'photo'; extractionMethod?: string; draft: Partial<Recipe>; extraPages?: string[] } | null>(null);
 
   // Anonymous started/saved/abandoned counts. Editing isn't an import.
   const importTracking = useImportTracking(!editId, !editId && !!prefillTitle);
@@ -94,24 +95,25 @@ export function NewRecipePage() {
   };
 
   // Reads the picked pages, in order, as one recipe. Page 1 becomes the cover
-  // and the kept original (the other pages aren't stored yet: #279).
+  // and the kept original; pages 2..N are kept with the recipe too (ADR 0026).
   const handlePhotoExtract = async (pages: string[]) => {
-    const [firstPage] = pages;
+    const [firstPage, ...laterPages] = pages;
     importTracking.begin('photo');
     setStage('preparing');
     setIsExtracting(true);
     setExtractError(null);
     const startedAt = performance.now();
     try {
-      const [extracted, resizedDataUrl, originalDataUrl] = await Promise.all([
+      const [extracted, resizedDataUrl, originalDataUrl, extraPages] = await Promise.all([
         extractRecipeFromImages(pages, hasGeminiApiKey, setStage),
         resizeImage(firstPage),
         // Kept so the source photo stays reachable even after the cover is
         // swapped for a nicer picture of the finished dish.
         resizeImage(firstPage, ORIGINAL_IMAGE_RESIZE),
+        Promise.all(laterPages.map((page) => resizeImage(page, ORIGINAL_IMAGE_RESIZE))),
       ]);
       const { extractionMethod, ...fields } = extracted;
-      extractionRef.current = { method: 'photo', extractionMethod, draft: fields };
+      extractionRef.current = { method: 'photo', extractionMethod, draft: fields, extraPages };
       setDraft({ ...fields, coverImage: resizedDataUrl, originalImage: originalDataUrl });
       console.debug(`extract timing: total=${Math.round(performance.now() - startedAt)}ms (read tapped to draft set)`);
       setMode('manual');
@@ -145,7 +147,7 @@ export function NewRecipePage() {
               editedBeforeSave: editedFields(snap.draft, recipe),
             }
           : { method: 'manual' };
-        await addRecipe({ ...recipe, importMeta, id: generateId(), createdAt: now, updatedAt: now });
+        await addRecipe({ ...recipe, importMeta, id: generateId(), createdAt: now, updatedAt: now }, snap?.extraPages);
         importTracking.saved(importMeta.method);
         navigate('/recipes');
       }

@@ -138,7 +138,10 @@ all be read in time, the user is told so, never given a recipe with pages missin
 
 The captured photo (page 1 of a multi-page import) becomes the recipe's cover image,
 and a second, leaner copy is kept as the recipe's **original photo** — so the page the text was read from stays
-viewable even after the cover is swapped for a picture of the finished dish.
+viewable even after the cover is swapped for a picture of the finished dish. Every
+other page of a multi-page import is kept too, in the same leaner form, and saved
+alongside the recipe (not inside it, so the recipe stays small; ADR 0026). Recipes
+shared with someone keep page 1 only.
 
 ### 3.3 Faithfulness rules (applies to every AI path)
 Extraction is tuned to mirror the source, not "improve" it:
@@ -228,9 +231,11 @@ Extraction runs on **each user's own Google Gemini API key**:
   the photo the text was read from; when extracted from a URL it retains the source
   link. When an original image exists, the recipe's overflow menu offers — alongside
   Edit — **View original image**, opening it full-screen whether it is hosted or was
-  captured in-app. Recipes with no original image simply don't show the entry.
-- **Deletion** removes the recipe from the library across all devices (with
-  confirmation).
+  captured in-app. For a multi-page import it shows "Page 1 of 3" and steps between
+  pages with previous/next buttons, a swipe or the arrow keys. Recipes with no
+  original image simply don't show the entry.
+- **Deletion** removes the recipe, and every kept page of its photo, from the library
+  across all devices (with confirmation).
 - **Tipping:** "Buy me a coffee" opens Ko-fi's donation panel in an in-app sheet (ADR 0018). It's
   in the user menu and on a "Support Beckfield Bistro" card in Settings. When a user saves their own
   5th or 10th recipe (counted in the bistro being viewed), a dismissible thank-you note with the same
@@ -526,7 +531,10 @@ appears on another without manual refresh. The functional guarantees:
 
 - The **library, meal plan, shopping list, and store cupboard** are all fully
   readable and editable **with no connection**. Recipe images are stored locally
-  too, so the library is complete offline.
+  too, so the library is complete offline. Pages 2–4 of a multi-page photo are the
+  exception: they're fetched when the recipe is opened, so they're available offline
+  on the device that imported them or once the recipe has been opened online; until
+  then the viewer says the page isn't on this device yet (ADR 0026).
 - Changes made offline are queued locally and reconciled when connectivity returns
   (per §10); the app signals offline and "back online — syncing" states.
 - If the sync engine crashes, the app reloads itself to recover. Meal-plan and store

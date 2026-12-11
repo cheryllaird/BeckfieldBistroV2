@@ -52,3 +52,4 @@ Not needed for: bug fixes, UI tweaks, refactors that keep behaviour and structur
 | [0022](0022-anonymous-usage-counters.md) | Count feature use anonymously through `/api/track`, dropping events while offline | Accepted |
 | [0023](0023-pantry-shelves.md) | Group Pantry items by a derived shelf | Accepted |
 | [0025](0025-structured-logs-and-client-error-reporting.md) | Report client errors to `/api/log-client-error` and log every API call as scrubbed JSON | Accepted |
+| [0026](0026-keep-every-photo-page.md) | Keep pages 2–4 of a photo import as docs under the recipe | Accepted |

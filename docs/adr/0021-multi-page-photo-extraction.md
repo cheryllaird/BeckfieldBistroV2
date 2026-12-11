@@ -34,7 +34,7 @@ for RECITATION, that content is never sent back to it in another form.
 - **Client.** `src/lib/recipeExtraction.ts` caps a set at 4 pages ("Up to 4 pages"). One page is
   uploaded at 2048px q0.9 as before; several at 1600px q0.8 each. Over 3.8 MB the set is
   re-compressed once (1280px q0.7), then refused with "Too much to send at once; remove a page",
-  which a 413 also shows. Page 1 is the cover and the kept original; storing pages 2–4 is #279.
+  which a 413 also shows. Page 1 is the cover and the kept original; pages 2–4 are kept as described in [ADR 0026](0026-keep-every-photo-page.md).
 
 ## Consequences
 

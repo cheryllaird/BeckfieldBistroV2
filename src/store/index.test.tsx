@@ -137,7 +137,78 @@ describe('recipes', () => {
 
     useStore.getState().deleteRecipe('r1');
     expect(useStore.getState().recipes).toEqual([]);
-    expect(firestore.deleteRecipeDoc).toHaveBeenCalledWith('user-1', 'r1');
+    expect(firestore.deleteRecipeDoc).toHaveBeenCalledWith('user-1', 'r1', undefined);
+  });
+});
+
+describe('multi-page photo imports (ADR 0026)', () => {
+  // About the size of a 1200px q0.72 page as a data URL.
+  const bigPage = (n: number) => `data:image/jpeg;base64,${String(n).repeat(400_000)}`;
+  const migrated = () => useStore.setState({ user: USER, isAuthenticated: true, bistroMigrated: true });
+
+  it('saves pages 2..N as their own docs and keeps the recipe doc under 1 MiB', async () => {
+    migrated();
+    await useStore.getState().addRecipe(makeRecipe({ id: 'r1', originalImage: bigPage(1) }), [bigPage(2), bigPage(3)]);
+
+    expect(firestore.saveRecipePages).toHaveBeenCalledWith('user-1', 'r1', [bigPage(2), bigPage(3)]);
+    const saved = vi.mocked(firestore.saveRecipe).mock.calls[0][1];
+    expect(saved.pageCount).toBe(3);
+    expect(saved.originalImage).toBe(bigPage(1)); // page 1 stays where older versions look
+    expect(new Blob([JSON.stringify(saved)]).size).toBeLessThan(1024 * 1024);
+    expect(useStore.getState().recipePages.r1).toEqual([bigPage(2), bigPage(3)]);
+  });
+
+  it('a single-photo recipe gets no pageCount and no page docs', async () => {
+    migrated();
+    await useStore.getState().addRecipe(makeRecipe({ id: 'r1' }), []);
+    expect(firestore.saveRecipePages).not.toHaveBeenCalled();
+    expect(vi.mocked(firestore.saveRecipe).mock.calls[0][1].pageCount).toBeUndefined();
+  });
+
+  it('keeps only page 1 while the library is still on the legacy paths', async () => {
+    signedIn(); // bistroMigrated false
+    await useStore.getState().addRecipe(makeRecipe({ id: 'r1' }), ['p2']);
+    expect(firestore.saveRecipePages).not.toHaveBeenCalled();
+    expect(vi.mocked(firestore.saveRecipe).mock.calls[0][1].pageCount).toBeUndefined();
+  });
+
+  it('deleting the recipe deletes its pages and forgets them', async () => {
+    migrated();
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1', pageCount: 3 })], recipePages: { r1: ['p2', 'p3'] } });
+    useStore.getState().deleteRecipe('r1');
+    expect(firestore.deleteRecipeDoc).toHaveBeenCalledWith('user-1', 'r1', 3);
+    expect(useStore.getState().recipePages).toEqual({});
+  });
+
+  it('loads pages on demand, and not again once all are in hand', async () => {
+    migrated();
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1', pageCount: 3 })] });
+    vi.mocked(firestore.loadRecipePages).mockResolvedValueOnce(['p2', null]);
+
+    await useStore.getState().loadRecipePages('r1');
+    expect(firestore.loadRecipePages).toHaveBeenCalledWith('user-1', 'r1', 3);
+    expect(useStore.getState().recipePages.r1).toEqual(['p2', null]);
+
+    vi.mocked(firestore.loadRecipePages).mockResolvedValueOnce(['p2', 'p3']);
+    await useStore.getState().loadRecipePages('r1'); // a page was missing: try again
+    expect(useStore.getState().recipePages.r1).toEqual(['p2', 'p3']);
+
+    await useStore.getState().loadRecipePages('r1');
+    expect(firestore.loadRecipePages).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not load pages for single-photo or older recipes', async () => {
+    migrated();
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1' })] });
+    await useStore.getState().loadRecipePages('r1');
+    expect(firestore.loadRecipePages).not.toHaveBeenCalled();
+  });
+
+  it('forgets loaded pages on sign-out', async () => {
+    migrated();
+    useStore.setState({ recipePages: { r1: ['p2'] } });
+    await useStore.getState().signOut();
+    expect(useStore.getState().recipePages).toEqual({});
   });
 });
 

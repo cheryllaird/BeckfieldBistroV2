@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, Users, CalendarPlus } from 'lucide-react';
 import { useStore } from '../../store';
+import { safePageCount } from '../../lib/recipePages';
 import { useSwipeNavigate } from '../../hooks/useSwipeNavigate';
 import { Button } from '../../components/ui/Button';
 import { FloatingActions, FloatingPill } from '../../components/ui/FloatingActions';
 import { PlanDateModal } from './PlanDateModal';
 import { ShareModal } from './ShareModal';
-import { ImageViewerModal } from './ImageViewerModal';
+import { ImageViewerModal, type ViewerPage } from './ImageViewerModal';
 import { IngredientsTab } from './IngredientsTab';
 import { MethodSteps } from './MethodSteps';
 import { RecipeHero } from './RecipeHero';
@@ -17,14 +18,21 @@ type Tab = 'ingredients' | 'method';
 export function RecipeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { recipes, deleteRecipe } = useStore();
+  const { recipes, deleteRecipe, recipePages, loadRecipePages } = useStore();
 
   const recipe = recipes.find((r) => r.id === id);
   const [tab, setTab] = useState<Tab>('ingredients');
   const [servings, setServings] = useState(recipe?.servings ?? 2);
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [viewingImage, setViewingImage] = useState<{ src: string; title: string } | null>(null);
+  const [viewingOriginal, setViewingOriginal] = useState(false);
+  const pageCount = safePageCount(recipe?.pageCount);
+
+  // Fetch a multi-page import's other pages as soon as the recipe opens, so
+  // they're in the local cache for offline use and ready when the viewer opens.
+  useEffect(() => {
+    if (id && pageCount > 1) loadRecipePages(id).catch(() => {});
+  }, [id, pageCount, loadRecipePages]);
 
   const tabs: Tab[] = ['ingredients', 'method'];
   const tabIndex = tabs.indexOf(tab);
@@ -62,7 +70,11 @@ export function RecipeDetailPage() {
       <RecipeHero
         recipe={recipe}
         onEdit={() => navigate(`/recipes/${recipe.id}/edit`)}
-        onViewOriginal={() => setViewingImage({ src: recipe.originalImage!, title: 'Original image' })}
+        onViewOriginal={() => {
+          setViewingOriginal(true);
+          // Retries any page that couldn't be had earlier (e.g. opened offline).
+          if (pageCount > 1) loadRecipePages(recipe.id).catch(() => {});
+        }}
         onShare={() => setShareModalOpen(true)}
         onDelete={handleDelete}
       />
@@ -124,7 +136,7 @@ export function RecipeDetailPage() {
         </Button>
       </div>
 
-      {!planModalOpen && !shareModalOpen && !viewingImage && (
+      {!planModalOpen && !shareModalOpen && !viewingOriginal && (
         <FloatingActions>
           <FloatingPill onClick={() => setPlanModalOpen(true)}>
             <CalendarPlus size={18} strokeWidth={2.5} aria-hidden />
@@ -149,13 +161,19 @@ export function RecipeDetailPage() {
         />
       )}
 
-      {viewingImage && (
+      {viewingOriginal && recipe.originalImage && (
         <ImageViewerModal
-          src={viewingImage.src}
-          title={viewingImage.title}
-          onClose={() => setViewingImage(null)}
+          pages={originalPages(recipe.originalImage, pageCount, recipePages[recipe.id])}
+          title="Original image"
+          onClose={() => setViewingOriginal(false)}
         />
       )}
     </div>
   );
+}
+
+/** Page 1 (the recipe's originalImage), then pages 2..N: undefined while still loading. */
+function originalPages(first: string, pageCount: number, loaded: (string | null)[] | undefined): ViewerPage[] {
+  const rest = Array.from({ length: pageCount - 1 }, (_, i) => (loaded ? loaded[i] ?? null : undefined));
+  return [first, ...rest];
 }
