@@ -350,3 +350,14 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** done here — trailing-edge wake plus `src/lib/firestore.test.tsx`. More of the
   module's sync behaviour (snapshot guards, error recovery) could use direct tests.
 - **Status:** fixed on branch ccr-d0adb988-hav9c9
+
+### 2026-12-11: A platform error showed as "[object Object]" and left no trace in the logs
+- **Who:** agent (interactive)
+- **Task:** investigating "[object Object]" after Create recipe on the Photo tab
+- **Friction:** `postExtraction` passed the response's `error` field to the UI unchecked. A Vercel
+  platform answer can carry `error` as an object, so the user saw "[object Object]", and nothing
+  reached the runtime logs (the endpoint never ran, and the client didn't report it). The cause
+  couldn't be found from the logs.
+- **Suggested fix:** done here: only a string `error` is shown; anything else falls back to a
+  readable message and is reported with the status and platform error code.
+- **Status:** fixed on branch claude/extract-error-message-1797012266
