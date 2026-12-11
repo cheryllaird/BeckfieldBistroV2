@@ -276,6 +276,104 @@ describe('unsent writes after a crash (#242)', () => {
   });
 });
 
+describe('recipe saves after a crash (ADR 0027)', () => {
+  const crash = () => {
+    throw new Error('FIRESTORE (12.19.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: 47125)');
+  };
+  const photo = 'data:image/jpeg;base64,' + 'A'.repeat(100);
+  const recipe = { id: 'r1', title: 'Soup', steps: ['Boil'], originalImage: photo, coverImage: photo, pageCount: 2 } as never;
+  let reload: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    firebaseAuth.currentUser = { uid: 'me' };
+    localStorage.clear();
+    sessionStorage.clear();
+    reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sdk = await import('firebase/firestore');
+    vi.mocked(sdk.setDoc).mockImplementation(crash);
+  });
+
+  afterEach(async () => {
+    const sdk = await import('firebase/firestore');
+    vi.mocked(sdk.setDoc).mockImplementation(async () => {});
+    firebaseAuth.currentUser = null;
+    const { setPageUnloading } = await import('./pageLifecycle');
+    setPageUnloading(false);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  // Production, 2026-12-11: a save after the SDK crashed showed "Recipe not
+  // saved" and the recipe was lost.
+  it('keeps the refused recipe for replay and restarts the app', async () => {
+    const fs = await load();
+    const { readUnsentWrites } = await import('./unsentWrites');
+
+    await expect(fs.saveRecipe('b', recipe)).rejects.toMatchObject({ name: 'RecipeSaveRefusedError', kept: true, withoutPhotos: false });
+    expect(readUnsentWrites()).toEqual([expect.objectContaining({ uid: 'me', bistroId: 'b', collection: 'recipes', id: 'r1', kind: 'set', data: recipe })]);
+    vi.advanceTimersByTime(1_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps just the text when the photos do not fit, merged so an edit keeps the saved photos', async () => {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (value.includes('data:image')) throw new DOMException('full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    });
+    const fs = await load();
+    const { readUnsentWrites } = await import('./unsentWrites');
+
+    await expect(fs.saveRecipe('b', recipe)).rejects.toMatchObject({ kept: true, withoutPhotos: true });
+    const [record] = readUnsentWrites();
+    expect(record).toMatchObject({ collection: 'recipes', id: 'r1', kind: 'set', merge: true, data: { id: 'r1', title: 'Soup' } });
+    expect(JSON.stringify(record)).not.toContain('data:image');
+  });
+
+  it('says so when the recipe could not be kept at all', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    const fs = await load();
+    await expect(fs.saveRecipe('b', recipe)).rejects.toMatchObject({ kept: false });
+  });
+
+  it('replays a kept recipe, merging one kept without its photos', async () => {
+    const sdk = await import('firebase/firestore');
+    vi.mocked(sdk.setDoc).mockImplementation(async () => {});
+    const fs = await load();
+    const { recordUnsentWrite, readUnsentWrites } = await import('./unsentWrites');
+    recordUnsentWrite({ uid: 'me', bistroId: 'b', collection: 'recipes', id: 'r1', kind: 'set', data: recipe });
+    recordUnsentWrite({ uid: 'me', bistroId: 'b', collection: 'recipes', id: 'r2', kind: 'set', data: { id: 'r2' } as never, merge: true });
+    vi.mocked(sdk.setDoc).mockClear();
+
+    fs.replayUnsentWrites('b', 'me');
+
+    expect(sdk.setDoc).toHaveBeenCalledWith({ path: 'users/b/recipes/r1' }, recipe);
+    expect(sdk.setDoc).toHaveBeenCalledWith({ path: 'users/b/recipes/r2' }, { id: 'r2' }, { merge: true });
+    await vi.runAllTimersAsync();
+    expect(readUnsentWrites()).toEqual([]);
+  });
+
+  it('a crash while the page is unloading neither reloads nor uses up the recovery allowance', async () => {
+    const fs = await load();
+    const { setPageUnloading } = await import('./pageLifecycle');
+    const err = new Error('FIRESTORE (12.19.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: ca9)');
+
+    setPageUnloading(true);
+    expect(fs.recoverIfSdkCrashed(err)).toBe(false);
+    expect(sessionStorage.getItem('bistro-firestore-recovery-at')).toBeNull();
+
+    // The next page (here: the same one, alive again) can still recover.
+    setPageUnloading(false);
+    expect(fs.recoverIfSdkCrashed(err)).toBe(true);
+    vi.advanceTimersByTime(1_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('recipe pages (ADR 0026)', () => {
   const pageDocs = (...ns: number[]) => ({
     docs: ns.map((n) => ({ id: String(n), data: () => ({ n, dataUrl: `p${n}` }) })),

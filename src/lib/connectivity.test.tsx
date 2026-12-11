@@ -13,6 +13,7 @@ vi.mock('./firestore', () => ({
 }));
 
 import { startConnectivityManager } from './connectivity';
+import { isPageUnloading, setPageUnloading } from './pageLifecycle';
 
 let stop: () => void;
 
@@ -22,7 +23,10 @@ beforeEach(() => {
   stop = startConnectivityManager();
 });
 
-afterEach(() => stop());
+afterEach(() => {
+  stop();
+  setPageUnloading(false);
+});
 
 describe('startConnectivityManager error handlers', () => {
   it('reports an uncaught error and still checks it for an SDK crash', () => {
@@ -44,5 +48,18 @@ describe('startConnectivityManager error handlers', () => {
     window.dispatchEvent(event);
     expect(reportError).toHaveBeenCalledWith(reason, 'window.unhandledrejection');
     expect(recoverIfSdkCrashed).toHaveBeenCalledWith(reason);
+  });
+});
+
+describe('startConnectivityManager page lifecycle (ADR 0027)', () => {
+  it.each(['pagehide', 'beforeunload'])('marks the page as unloading on %s', (type) => {
+    window.dispatchEvent(new Event(type));
+    expect(isPageUnloading()).toBe(true);
+  });
+
+  it('a page restored from the back/forward cache is alive again', () => {
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pageshow'));
+    expect(isPageUnloading()).toBe(false);
   });
 });

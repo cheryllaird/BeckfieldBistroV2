@@ -1,5 +1,6 @@
 import { ensureFirestoreOnline, flushPendingWrites, recoverIfSdkCrashed } from './firestore';
 import { reportError } from './errorReporting';
+import { setPageUnloading } from './pageLifecycle';
 
 // Keeps the Firestore realtime connection alive across the lifecycle events that
 // routinely put a mobile PWA to sleep.
@@ -62,6 +63,8 @@ export function startConnectivityManager(): () => void {
     void reportError(err, 'window.error');
     recoverIfSdkCrashed(err);
   };
+  const markUnloading = () => setPageUnloading(true);
+  const markAlive = () => setPageUnloading(false);
   const onUnhandledRejection = (e: PromiseRejectionEvent) => {
     void reportError(e.reason, 'window.unhandledrejection');
     recoverIfSdkCrashed(e.reason);
@@ -76,6 +79,12 @@ export function startConnectivityManager(): () => void {
   // where it can fire without a preceding visibilitychange when the PWA is
   // swiped away.
   window.addEventListener('pagehide', flushPendingWrites);
+  // Once the page starts going away, an SDK crash from its streams being torn
+  // down is not a crash to recover from or report (ADR 0027); a page restored
+  // from the back/forward cache is alive again.
+  window.addEventListener('beforeunload', markUnloading);
+  window.addEventListener('pagehide', markUnloading);
+  window.addEventListener('pageshow', markAlive);
 
   // Kick once on startup in case the SDK initialised while the connection was
   // dormant (cold launch from a locked phone).
@@ -88,6 +97,9 @@ export function startConnectivityManager(): () => void {
     window.removeEventListener('error', onWindowError);
     window.removeEventListener('unhandledrejection', onUnhandledRejection);
     window.removeEventListener('pagehide', flushPendingWrites);
+    window.removeEventListener('beforeunload', markUnloading);
+    window.removeEventListener('pagehide', markUnloading);
+    window.removeEventListener('pageshow', markAlive);
     if (wakeTimer !== null) clearTimeout(wakeTimer);
     started = false;
   };

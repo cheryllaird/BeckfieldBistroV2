@@ -544,6 +544,11 @@ appears on another without manual refresh. The functional guarantees:
 - If the sync engine crashes, the app reloads itself to recover. Meal-plan and store
   cupboard changes made in the moment before the reload are kept on the device and
   sent once it has restarted, so nothing added or removed is lost or brought back.
+  A recipe saved at that moment is kept the same way and the user goes to the
+  library as after any save; if its photos don't fit on the device, its text is kept
+  without them. Only if it can't be kept at all does the form ask the user to restart
+  the app and try again (ADR 0027). A crash while the page is already closing or
+  reloading (as when the app updates itself) is ignored.
 - **Only** AI extraction (URL/photo), sharing, and managing bistro membership
   (inviting, joining, removing, leaving) require a connection; those are clearly
   gated when offline, while manual recipe entry stays available.
@@ -560,7 +565,8 @@ appears on another without manual refresh. The functional guarantees:
   and written to the server's short-lived logs under a pseudonymous ID. A crash while
   drawing a page shows a "Something went wrong" screen with a Reload button instead of
   a blank page. Reports are best-effort: none are sent offline or signed out, network
-  failures aren't reported, at most 10 go per launch, and nothing is queued (ADR 0025).
+  failures aren't reported, at most 10 go per launch (only one of them a sync-engine
+  crash), and nothing is queued (ADR 0025, 0027).
 
 ---
 

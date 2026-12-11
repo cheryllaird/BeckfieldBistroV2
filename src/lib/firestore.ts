@@ -19,6 +19,8 @@ import type { User } from 'firebase/auth';
 import { authedFetch } from './apiClient';
 import { reportError } from './errorReporting';
 import { safePageCount } from './recipePages';
+import { isPageUnloading } from './pageLifecycle';
+import { RecipeSaveRefusedError } from './recipeSaveErrors';
 import {
   forgetUnsentWrite,
   readUnsentWrites,
@@ -49,18 +51,22 @@ let _recoveryTriggered = false;
  * relaunch, and the Zustand store is persisted — so recover automatically.
  *
  * Guarded to fire at most once per page life and once per 5 minutes per tab,
- * so a crash the reload doesn't cure can never cause a reload loop.
+ * so a crash the reload doesn't cure can never cause a reload loop. A crash
+ * while the page is already unloading (e.g. the service worker's reload after
+ * a deploy) is ignored: the page is going away, and counting it would use up
+ * the 5-minute allowance the next page may need (ADR 0027).
+ *
+ * Returns true when this call scheduled the reload.
  */
-export function recoverIfSdkCrashed(err: unknown): void {
-  const text =
-    err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err ?? '');
-  if (!text.includes('INTERNAL ASSERTION FAILED')) return;
-  if (_recoveryTriggered) return;
+export function recoverIfSdkCrashed(err: unknown): boolean {
+  if (!isSdkCrash(err)) return false;
+  if (isPageUnloading()) return false;
+  if (_recoveryTriggered) return false;
   _recoveryTriggered = true;
   try {
     const key = 'bistro-firestore-recovery-at';
     const last = Number(sessionStorage.getItem(key) ?? 0);
-    if (Date.now() - last < 5 * 60_000) return;
+    if (Date.now() - last < 5 * 60_000) return false;
     sessionStorage.setItem(key, String(Date.now()));
   } catch {
     // sessionStorage unavailable — _recoveryTriggered still limits this page
@@ -69,6 +75,13 @@ export function recoverIfSdkCrashed(err: unknown): void {
   console.error('Firestore SDK crashed with an internal assertion; reloading to recover.', err);
   // Give the error log a beat to flush, then restart the app.
   setTimeout(() => window.location.reload(), 300);
+  return true;
+}
+
+/** The SDK's fatal internal crash, after which every read and write fails. */
+export function isSdkCrash(err: unknown): boolean {
+  const text = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err ?? '');
+  return text.includes('INTERNAL ASSERTION FAILED');
 }
 
 /** console.error, a report (ADR 0025) and fatal-crash detection — used by every write path. */
@@ -99,19 +112,19 @@ function fireAndForget(write: () => Promise<unknown>, onUnsent?: () => void): vo
   }
 }
 
-/** Records a meal/pantry write the SDK refused, for replayUnsentWrites. */
+/** Records a meal/pantry/recipe write the SDK refused, for replayUnsentWrites. */
 function keepUnsent(
   bistroId: string,
   collection: UnsentCollection,
-  op: { kind: 'set'; data: MealEntry | PantryItem } | { kind: 'delete'; id: string },
-): () => void {
+  op: { kind: 'set'; data: MealEntry | PantryItem | Recipe; merge?: boolean } | { kind: 'delete'; id: string },
+): () => boolean {
   return () => {
     const uid = auth?.currentUser?.uid;
-    if (!uid) return;
+    if (!uid) return false;
     const id = op.kind === 'set' ? op.data.id : op.id;
-    recordUnsentWrite(
+    return recordUnsentWrite(
       op.kind === 'set'
-        ? { uid, bistroId, collection, id, kind: 'set', data: op.data }
+        ? { uid, bistroId, collection, id, kind: 'set', data: op.data, ...(op.merge && { merge: true }) }
         : { uid, bistroId, collection, id, kind: 'delete' },
     );
   };
@@ -390,11 +403,30 @@ export function subscribeToUserData(
 
 // ── recipes ───────────────────────────────────────────────────────────────────
 
+/** Keeps a refused recipe write for replay, falling back to its text alone when photos don't fit. */
+function keepUnsentRecipe(bistroId: string, recipe: Recipe): RecipeSaveRefusedError {
+  if (keepUnsent(bistroId, 'recipes', { kind: 'set', data: recipe })()) return new RecipeSaveRefusedError(true);
+  // Merged on replay, so an edit kept this way leaves the photos already saved in place.
+  const textOnly: Recipe = { ...recipe, coverImage: undefined, originalImage: undefined, pageCount: undefined };
+  if (keepUnsent(bistroId, 'recipes', { kind: 'set', data: textOnly, merge: true })()) return new RecipeSaveRefusedError(true, true);
+  return new RecipeSaveRefusedError(false);
+}
+
 export function saveRecipe(bistroId: string, recipe: Recipe): Promise<void> {
   // Re-enable network in case the SDK got stuck in offline mode.
   ensureFirestoreOnline();
 
-  const writePromise = setDoc(doc(recipesCol(bistroId), recipe.id), stripUndefined(recipe));
+  let writePromise: Promise<void>;
+  try {
+    writePromise = setDoc(doc(recipesCol(bistroId), recipe.id), stripUndefined(recipe));
+  } catch (err) {
+    // A synchronous throw: the SDK has crashed and the write never reached the
+    // offline queue. Keep it for replay first (the recovery reload follows
+    // 300 ms after logFirestoreError), then report and recover.
+    const refused = keepUnsentRecipe(bistroId, recipe);
+    logFirestoreError(err);
+    return Promise.reject(refused);
+  }
   // 5-second timeout: if the server hasn't acknowledged by then, the write is
   // safely queued in IndexedDB (persistentSingleTabManager) and will sync when
   // connectivity is restored. The caller should navigate away on this error.
@@ -578,13 +610,17 @@ export function replayUnsentWrites(bistroId: string, uid: string): void {
   if (pending.length === 0) return;
   ensureFirestoreOnline();
   for (const record of pending) {
-    const ref = doc(
-      record.collection === 'mealEntries' ? mealEntriesCol(bistroId) : pantryItemsCol(bistroId),
-      record.id,
-    );
+    const col =
+      record.collection === 'mealEntries' ? mealEntriesCol(bistroId)
+      : record.collection === 'recipes' ? recipesCol(bistroId)
+      : pantryItemsCol(bistroId);
+    const ref = doc(col, record.id);
     const forget = () => forgetUnsentWrite(record);
     try {
-      const write = record.kind === 'set' ? setDoc(ref, stripUndefined(record.data)) : deleteDoc(ref);
+      const write =
+        record.kind === 'delete' ? deleteDoc(ref)
+        : record.merge ? setDoc(ref, stripUndefined(record.data), { merge: true })
+        : setDoc(ref, stripUndefined(record.data));
       write.then(forget, (err: unknown) => {
         forget();
         logFirestoreError(err);
