@@ -40,7 +40,7 @@ vi.mock('./_utils/safeFetch.js', async (importOriginal) => ({
   safeFetchText: (...args: unknown[]) => safeFetchText(...args),
 }));
 
-import handler, { PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS, TOO_MANY_PAGES_MESSAGE } from './extract-recipe';
+import handler, { OCR_RESERVE_MS, PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS, TOO_MANY_PAGES_MESSAGE } from './extract-recipe';
 import { UnsafeUrlError } from './_utils/safeFetch';
 import { BAD_URL_MESSAGE, BLOCKED_SITE_MESSAGE } from './_utils/fetchErrors';
 
@@ -157,7 +157,7 @@ describe('extract-recipe time budget (#275)', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('a hung primary goes straight to the fallback, which gets the rest of the budget', async () => {
+  it('a hung primary goes straight to the fallback, which gets the rest of the budget less the OCR reserve', async () => {
     generateContent
       .mockImplementationOnce(async () => { clock += PRIMARY_CALL_TIMEOUT_MS; throw timedOut(); })
       .mockImplementationOnce(async () => { clock += 26_000; return geminiText(RECIPE_JSON); });
@@ -165,7 +165,7 @@ describe('extract-recipe time budget (#275)', () => {
 
     expect(res.status).toHaveBeenCalledWith(200);
     expect(modelsCalled()).toEqual(['gemini-3.1-flash-lite', 'gemini-3.5-flash']);
-    expect(timeoutsUsed()).toEqual([PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS - PRIMARY_CALL_TIMEOUT_MS]);
+    expect(timeoutsUsed()).toEqual([PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS - OCR_RESERVE_MS - PRIMARY_CALL_TIMEOUT_MS]);
     expect(timingLines(log)[0]).toContain('visionModel=gemini-3.5-flash visionAttempts=2');
   });
 
@@ -183,13 +183,13 @@ describe('extract-recipe time budget (#275)', () => {
 
   it('never lets a call run past the budget', async () => {
     generateContent
+      .mockImplementationOnce(async () => { clock += 8_000; throw overloaded(); })
       .mockImplementationOnce(async () => { clock += 10_000; throw overloaded(); })
-      .mockImplementationOnce(async () => { clock += 20_000; throw overloaded(); })
       .mockResolvedValueOnce(geminiText(RECIPE_JSON));
     await call();
 
-    // 30 s used of the 50 s budget: the fallback may only take the 20 s left.
-    expect(timeoutsUsed()).toEqual([PRIMARY_CALL_TIMEOUT_MS, PRIMARY_CALL_TIMEOUT_MS, 20_000]);
+    // 18 s used of the 50 s budget, 15 s held back for OCR: the fallback may only take the 17 s left.
+    expect(timeoutsUsed()).toEqual([PRIMARY_CALL_TIMEOUT_MS, PRIMARY_CALL_TIMEOUT_MS, 17_000]);
   });
 
   it('stops with "busy, try again" when the deadline is reached, without starting OCR', async () => {
@@ -211,7 +211,9 @@ describe('extract-recipe time budget (#275)', () => {
     const res = await call();
 
     expect(generateContent).toHaveBeenCalledTimes(1);
-    expect(res.status).toHaveBeenCalledWith(503); // deadline before OCR
+    expect(recognize).not.toHaveBeenCalled(); // deadline before OCR
+    expect(res.status).toHaveBeenCalledWith(429);
+    expect(res.json.mock.calls[0][0].error).toMatch(/rate limit/);
     const [, lifetime] = setDoc.mock.calls[0];
     expect(lifetime.fallbackReasons).toEqual({ 'vision-rate-limit': { inc: 1 }, 'ocr-deadline': { inc: 1 } });
   });
@@ -234,6 +236,57 @@ describe('extract-recipe time budget (#275)', () => {
     expect(generateContent).toHaveBeenCalledTimes(2); // primary once, then fallback
     expect(res.status).toHaveBeenCalledWith(503);
     expect(res.json).toHaveBeenCalledWith({ error: BUSY });
+  });
+  // Production, 2026-12-11: the primary hung, then the fallback took the rest
+  // of the budget, so OCR never ran and the user was told Gemini was busy.
+  it('RECITATION from a slow fallback still reaches OCR + the local parser (#296)', async () => {
+    generateContent
+      .mockImplementationOnce(async () => { clock += PRIMARY_CALL_TIMEOUT_MS; throw timedOut(); })
+      .mockImplementationOnce(async () => {
+        clock += timeoutsUsed()[1]; // blocked right at its cap
+        throw new Error('Candidate was blocked due to RECITATION');
+      });
+    recognize.mockResolvedValue({ text: 'Soup\nIngredients\n1 onion\nMethod\n1. Boil', rawText: '', confidence: 90, columnsReflowed: false });
+    const res = await call();
+
+    expect(generateContent).toHaveBeenCalledTimes(2); // no OCR + Gemini after RECITATION
+    expect(recognize).toHaveBeenCalledTimes(1);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].extractionMethod).toBe('ocr+local');
+  });
+
+  it('a fallback that hangs to its cap leaves time for OCR, not "busy" (#296)', async () => {
+    generateContent
+      .mockImplementationOnce(async () => { clock += PRIMARY_CALL_TIMEOUT_MS; throw timedOut(); })
+      .mockImplementationOnce(async () => { clock += timeoutsUsed()[1]; throw timedOut(); });
+    recognize.mockResolvedValue({ text: 'Soup\nIngredients\n1 onion\nMethod\n1. Boil', rawText: '', confidence: 90, columnsReflowed: false });
+    const res = await call();
+
+    expect(recognize).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toHaveBeenCalledWith(503);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(['ocr+local', 'ocr+gemini']).toContain(res.json.mock.calls[0][0].extractionMethod);
+  });
+
+  it('out of time before OCR after RECITATION gives the copyright message, not "try again" (#296)', async () => {
+    generateContent.mockImplementationOnce(async () => { clock += 40_000; throw new Error('Candidate was blocked due to RECITATION'); });
+    const res = await call();
+
+    expect(recognize).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(422);
+    expect(res.json.mock.calls[0][0].error).toMatch(/copyrighted/);
+    const [, lifetime] = setDoc.mock.calls[0];
+    expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-deadline': { inc: 1 } });
+  });
+
+  it('the URL path keeps the whole budget for its fallback (#296)', async () => {
+    safeFetchText.mockResolvedValueOnce(page('<html><body>Soup. Boil water.</body></html>'));
+    generateContent
+      .mockImplementationOnce(async () => { clock += PRIMARY_CALL_TIMEOUT_MS; throw timedOut(); })
+      .mockResolvedValueOnce(geminiText(RECIPE_JSON));
+    await callBody({ url: 'https://example.com/soup' });
+
+    expect(timeoutsUsed()).toEqual([PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS - PRIMARY_CALL_TIMEOUT_MS]);
   });
 });
 
@@ -389,7 +442,7 @@ describe('extract-recipe multi-page photos (#277)', () => {
     }
   });
 
-  it('a single page that runs past the budget gets "busy, try again", not "too many pages"', async () => {
+  it('a single page that runs past the budget after RECITATION gets the copyright message, not "too many pages" or "try again"', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       generateContent.mockImplementation(async () => { clock += 5_000; throw new Error('Candidate was blocked due to RECITATION'); });
@@ -398,8 +451,8 @@ describe('extract-recipe multi-page photos (#277)', () => {
       await vi.advanceTimersByTimeAsync(REQUEST_BUDGET_MS);
       const res = await pending;
 
-      expect(res.status).toHaveBeenCalledWith(503);
-      expect(res.json.mock.calls[0][0].error).toMatch(/high demand/);
+      expect(res.status).toHaveBeenCalledWith(422);
+      expect(res.json.mock.calls[0][0].error).toMatch(/copyrighted/);
       const [, lifetime] = setDoc.mock.calls[0];
       expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-deadline': { inc: 1 } });
     } finally {
