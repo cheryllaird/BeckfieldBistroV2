@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-11
 - **Deciders:** PR reviewer
-- **PR:** link, once known
+- **PR:** https://github.com/cheryllaird/BeckfieldBistroV2/pull/293
 
 ## Context
 
