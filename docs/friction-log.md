@@ -29,6 +29,13 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-11: "High demand" error hid our own budget bug; no per-page OCR timings to size a reserve
+- **Status:** open
+- **Who:** agent (scope-issue → ship-feature, #296)
+- **Task:** diagnosing "photo ingest is experiencing high demand" and fixing it (#296)
+- **Friction:** every photo path that ran out of time answered 503 "high demand", so the user-facing symptom pointed at Gemini while the cause was our fallback using the whole budget (one failure was actually a RECITATION block). Only the 1-hour runtime logs showed this. Sizing the OCR reserve then had no data: OCR timings exist only as coarse `ocrCold`/`ocrWarm` counts and duration buckets, not per-page seconds, and `npm run eval:ocr` measures accuracy only.
+- **Suggested fix:** have `eval:ocr` print per-page cold/warm OCR durations, and record per-page OCR time in the extraction timing analytics, so budget constants can be set from data.
+
 ### 2026-12-11: Dev preview hid New recipe's Photo and URL tabs
 - **Status:** fixed in this PR
 - **Who:** agent (build-ready, #278)

@@ -229,12 +229,20 @@ export class DeadlineError extends Error {
 export const REQUEST_BUDGET_MS = 50_000;
 // Longest a call to the primary model may run. When the primary is overloaded
 // it tends to hang rather than answer, so it gets a short leash and a hang goes
-// straight to the fallback, which then has the rest of the budget: on
-// 2026-12-07 the fallback needed 26 s while the primary hung for 38–49 s (#275).
+// straight to the fallback, which then has the rest of the budget (less the
+// OCR reserve on the photo path): on 2026-12-07 the fallback needed 26 s while
+// the primary hung for 38–49 s (#275).
 export const PRIMARY_CALL_TIMEOUT_MS = 12_000;
 // Don't start a Gemini call or OCR with less than this left: neither reliably
 // finishes in less, so starting would only push the request into Vercel's limit.
 export const MIN_REMAINING_MS = 15_000;
+// Held back from photo vision for OCR (#296). Without it a slow fallback could
+// use the whole budget, so a hang or a RECITATION block ended as "busy, try
+// again" instead of reaching OCR and the local parser (ADR 0010). One page's
+// worth: later pages need MIN_REMAINING_MS each to start (ocrPages), and the
+// read ends as "too many pages" when they don't fit. Trade-off: a fallback
+// slower than ~23 s now ends as an OCR result rather than a Gemini one.
+export const OCR_RESERVE_MS = MIN_REMAINING_MS;
 
 // RECITATION — Gemini blocks a candidate when its OUTPUT reproduces copyrighted
 // material (published cookbooks, recipe sites) too closely. It is the generated
@@ -692,8 +700,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       fallbackReasons.push('vision-forced');
     } else {
       try {
+        // Vision may not use the time OCR needs (#296).
+        const visionRemainingMs = () => remainingMs() - OCR_RESERVE_MS;
         const raw = await timer.stage('vision', () =>
-          callGeminiWithRetry(genAI, imageParts, SYSTEM_PROMPT, remainingMs, log, (i) => timer.gemini('vision', i)),
+          callGeminiWithRetry(genAI, imageParts, SYSTEM_PROMPT, visionRemainingMs, log, (i) => timer.gemini('vision', i)),
         );
         const data = parseRecipeJson(raw);
         if (data) {
@@ -711,12 +721,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Out of time for OCR (a cold Tesseract start alone can take 10–20 s): stop
-    // here with "busy, try again" rather than run into Vercel's 60 s limit.
+    // here rather than run into Vercel's 60 s limit. The user is told why vision
+    // failed (a RECITATION block is not "try again", #296); with no vision error,
+    // "busy, try again".
     if (remainingMs() < MIN_REMAINING_MS) {
       fallbackReasons.push('ocr-deadline');
       log.info('deadline reached before OCR');
       await finish('failed', fallbackReasons);
-      return res.status(503).json({ error: GEMINI_BUSY_MESSAGE });
+      return sendGeminiError(res, visionError ?? new DeadlineError());
     }
 
     // 2. OCR FALLBACK — transcribe each page deterministically, in order, then
@@ -726,11 +738,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (read.kind === 'out-of-time') {
       log.info('deadline reached during OCR', { pages: pages.length });
       if (pages.length === 1) {
-        // One slow page: nothing to remove, so it's the same "busy, try again"
-        // as running out of time before OCR.
+        // One slow page: nothing to remove, so it's the same answer as running
+        // out of time before OCR.
         fallbackReasons.push('ocr-deadline');
         await finish('failed', fallbackReasons);
-        return res.status(503).json({ error: GEMINI_BUSY_MESSAGE });
+        return sendGeminiError(res, visionError ?? new DeadlineError());
       }
       fallbackReasons.push('ocr-too-many-pages');
       await finish('failed', fallbackReasons);

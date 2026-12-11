@@ -152,8 +152,11 @@ under 3.8 MB (ADR 0021).
    must finish within what's left of `REQUEST_BUDGET_MS` (raced, so a slow page can't
    run into Vercel's limit and a bare 504). If either fails, a multi-page request ends
    as **`failed`** 422 "too many pages to read in time" (`ocr-too-many-pages`), never
-   a recipe with pages missing; a single page ends as the 503 "high demand, try
-   again" (`ocr-deadline`). The page is given up on through an `AbortSignal` passed to
+   a recipe with pages missing; a single page ends as `ocr-deadline`, answered like
+   running out of time before OCR (below).
+   Vision never eats into OCR's time: it runs against the budget less
+   `OCR_RESERVE_MS` (15 s), so a hung or RECITATION-blocked vision call still leaves
+   one page's OCR its turn (#296). The page is given up on through an `AbortSignal` passed to
    `recognize`: if it's still queued it is skipped, and if it's running only its own
    worker is killed (its job rejects, because tesseract.js's `terminate()` alone would
    leave it hanging), so later requests on the instance don't queue behind it. `preprocessForOcr`
@@ -214,10 +217,14 @@ under 3.8 MB (ADR 0021).
 - **Time budget (#275).** Primary calls are capped at `PRIMARY_CALL_TIMEOUT_MS` (12 s),
   because an overloaded primary tends to hang rather than answer. The fallback may use
   whatever is left of the request's `REQUEST_BUDGET_MS` (50 s, counted from the start of
-  the handler, under Vercel's 60 s `maxDuration`). With less than `MIN_REMAINING_MS`
-  (15 s) left, no further Gemini call starts (`DeadlineError`) and the photo path skips
-  OCR, so the user gets the 503 "high demand, try again" message instead of a
-  cut-off. If OCR already ran, a deadline on the OCR + Gemini step still falls to the
+  the handler, under Vercel's 60 s `maxDuration`); on the **photo vision** call, less
+  `OCR_RESERVE_MS` (15 s), which is kept for OCR (#296). After a 12 s primary hang that
+  gives the fallback about 23 s; a slower fallback now ends as an OCR result instead of
+  a Gemini one (accepted trade-off). With less than `MIN_REMAINING_MS` (15 s) left, no
+  further Gemini call starts (`DeadlineError`). If the photo path still has no time for
+  OCR, the user is told why vision failed via `sendGeminiError` (RECITATION → 422
+  copyright message, quota → 429), and only otherwise the 503 "high demand, try again"
+  — never a cut-off. If OCR already ran, a deadline on the OCR + Gemini step still falls to the
   local parser, which is instant.
 - **RECITATION and any other error are thrown to the caller.** RECITATION is never
   retried with Gemini in any form: photos → OCR + local parser; URLs → partial
@@ -402,7 +409,7 @@ why each Gemini step that was tried didn't produce the recipe, keyed
 | Step | Reasons |
 |------|---------|
 | `vision` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json`, `forced` (`forceOcr`) |
-| `ocr` | `deadline` (too little time left to start OCR, or a single page's OCR ran past the budget; method is `failed`, status 503), `too-many-pages` (a multi-page read ran out of time: no time to start a later page, or a page ran past the budget; method is `failed`, status 422) |
+| `ocr` | `deadline` (too little time left to start OCR, or a single page's OCR ran past the budget; method is `failed`, status from the vision error — 422 RECITATION, 429 quota — else 503), `too-many-pages` (a multi-page read ran out of time: no time to start a later page, or a page ran past the budget; method is `failed`, status 422) |
 | `ocrGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
 | `urlGemini` | `recitation`, `rate-limit`, `overload`, `timeout`, `deadline`, `error`, `bad-json` |
 | `urlFetch` | `timeout`, `refused`, `http401`/`403`/`429`/`451`/`503`/`404`/`410`, `http4xx`/`http5xx`/`httpother` (any other status), `bad-url`, `not-html`, `error` (the fetch itself failed; method is `failed`) |
