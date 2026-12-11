@@ -2,7 +2,7 @@ import { LayoutGrid, Plus, Sparkles } from 'lucide-react';
 import type { CropChoice } from '../../components/ImageCropper';
 import { MAX_PAGES } from '../../lib/recipeExtraction';
 
-export const CREATE_RECIPE = 'Create recipe';
+const CREATE_RECIPE = 'Create recipe';
 export const ADD_NEXT_PAGE = 'Add next page';
 
 /** "Create recipe" for one page, "Create recipe from N pages" for more: always one recipe. */
