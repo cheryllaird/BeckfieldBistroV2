@@ -133,6 +133,67 @@ describe('RecipeDetailPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /View original image/ }));
     expect(screen.getByText('Original image')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Edit recipe/ })).not.toBeInTheDocument();
+    // A single photo: no page count or page buttons, as before.
+    expect(screen.queryByText(/Page 1 of/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next page' })).not.toBeInTheDocument();
+  });
+
+  describe('a multi-page photo import (ADR 0026)', () => {
+    const openOriginal = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'More options' }));
+      await userEvent.click(screen.getByRole('button', { name: /View original image/ }));
+    };
+    const shown = () => screen.getByRole('img', { name: /Original image, page/ }).getAttribute('src');
+    const signedInWith = (recipePages: Record<string, (string | null)[]>) =>
+      useStore.setState({
+        user: { uid: 'u1', name: 'Cook', email: '' },
+        isAuthenticated: true,
+        bistroMigrated: true,
+        recipes: [makeRecipe({ id: 'r1', originalImage: 'page-1', pageCount: 3 })],
+        recipePages,
+      });
+
+    it('shows "Page 1 of 3" and steps through every page by button and arrow key', async () => {
+      signedInWith({ r1: ['page-2', 'page-3'] });
+      renderPage();
+      await openOriginal();
+
+      expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+      expect(shown()).toBe('page-1');
+      expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+      expect(shown()).toBe('page-2');
+
+      await userEvent.keyboard('{ArrowRight}');
+      expect(shown()).toBe('page-3');
+      expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(shown()).toBe('page-2');
+    });
+
+    it("says when a page isn't on this device while offline", async () => {
+      const firestore = await import('../../lib/firestore');
+      vi.mocked(firestore.loadRecipePages).mockResolvedValue([null, 'page-3']); // still offline
+      signedInWith({ r1: [null, 'page-3'] });
+      renderPage();
+      await openOriginal();
+      await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(screen.getByText(/isn't on this device yet/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(shown()).toBe('page-3');
+      vi.mocked(firestore.loadRecipePages).mockReset();
+    });
+
+    it('fetches the other pages when the recipe opens', async () => {
+      const firestore = await import('../../lib/firestore');
+      vi.mocked(firestore.loadRecipePages).mockClear();
+      signedInWith({});
+      renderPage();
+      expect(firestore.loadRecipePages).toHaveBeenCalledWith('u1', 'r1', 3);
+    });
   });
 
   it('deletes the recipe only after confirmation', async () => {

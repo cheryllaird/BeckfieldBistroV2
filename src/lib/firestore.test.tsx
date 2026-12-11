@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // calls matter here.
 const enableNetwork = vi.fn(async () => {});
 vi.mock('firebase/firestore', () => ({
-  collection: vi.fn(() => ({})),
-  doc: vi.fn(() => ({})),
+  collection: vi.fn((_db: unknown, ...segments: string[]) => ({ path: segments.join('/') })),
+  doc: vi.fn((parent: { path?: string } | undefined, id: string) => ({ path: `${parent?.path}/${id}` })),
+  getDocs: vi.fn(async () => ({ docs: [] })),
+  getDocsFromCache: vi.fn(async () => ({ docs: [] })),
   onSnapshot: vi.fn(),
   setDoc: vi.fn(async () => {}),
   deleteDoc: vi.fn(async () => {}),
@@ -142,6 +144,8 @@ describe('writes after the SDK has crashed', () => {
       () => fs.saveMealEntry('b', { id: 'm1' } as never),
       () => fs.deleteMealEntryDoc('b', 'm1'),
       () => fs.deleteRecipeDoc('b', 'r1'),
+      () => fs.deleteRecipeDoc('b', 'r1', 3),
+      () => fs.saveRecipePages('b', 'r1', ['p2']),
       () => fs.patchShoppingItems('b', [{ id: 's1', checked: true } as never]),
       () => fs.deleteShoppingItemDoc('b', 's1'),
       () => fs.savePantryItem('b', { id: 'p1' } as never),
@@ -269,5 +273,95 @@ describe('unsent writes after a crash (#242)', () => {
     fs.replayUnsentWrites('b', 'me');
     await vi.runAllTimersAsync();
     expect(readUnsentWrites()).toEqual([]);
+  });
+});
+
+describe('recipe pages (ADR 0026)', () => {
+  const pageDocs = (...ns: number[]) => ({
+    docs: ns.map((n) => ({ id: String(n), data: () => ({ n, dataUrl: `p${n}` }) })),
+  });
+  const paths = (calls: unknown[][]) => calls.map((c) => (c[0] as { path: string }).path);
+
+  beforeEach(async () => {
+    const sdk = await import('firebase/firestore');
+    vi.mocked(sdk.setDoc).mockClear();
+    vi.mocked(sdk.deleteDoc).mockClear();
+    vi.mocked(sdk.getDocs).mockReset().mockResolvedValue({ docs: [] } as never);
+    vi.mocked(sdk.getDocsFromCache).mockReset().mockResolvedValue({ docs: [] } as never);
+  });
+
+  it('saves pages 2..N as one doc each under the recipe', async () => {
+    const sdk = await import('firebase/firestore');
+    const fs = await load();
+    fs.setDataRoot(true);
+    fs.saveRecipePages('b1', 'r1', ['p2', 'p3']);
+    expect(paths(vi.mocked(sdk.setDoc).mock.calls)).toEqual([
+      'bistros/b1/recipes/r1/pages/2',
+      'bistros/b1/recipes/r1/pages/3',
+    ]);
+    expect(vi.mocked(sdk.setDoc).mock.calls[1][1]).toEqual({ n: 3, dataUrl: 'p3' });
+  });
+
+  it('deleting a recipe deletes its page docs too; a single-photo recipe has none', async () => {
+    const sdk = await import('firebase/firestore');
+    const fs = await load();
+    fs.setDataRoot(true);
+    fs.deleteRecipeDoc('b1', 'r1', 3);
+    expect(paths(vi.mocked(sdk.deleteDoc).mock.calls)).toEqual([
+      'bistros/b1/recipes/r1/pages/2',
+      'bistros/b1/recipes/r1/pages/3',
+      'bistros/b1/recipes/r1',
+    ]);
+
+    vi.mocked(sdk.deleteDoc).mockClear();
+    fs.deleteRecipeDoc('b1', 'r2');
+    expect(paths(vi.mocked(sdk.deleteDoc).mock.calls)).toEqual(['bistros/b1/recipes/r2']);
+  });
+
+  it('loads pages from the local cache without asking the server when all are there', async () => {
+    const sdk = await import('firebase/firestore');
+    vi.mocked(sdk.getDocsFromCache).mockResolvedValue(pageDocs(3, 2) as never);
+    const fs = await load();
+    expect(await fs.loadRecipePages('b1', 'r1', 3)).toEqual(['p2', 'p3']);
+    expect(sdk.getDocs).not.toHaveBeenCalled();
+  });
+
+  it('asks the server for pages the cache lacks', async () => {
+    const sdk = await import('firebase/firestore');
+    vi.mocked(sdk.getDocsFromCache).mockResolvedValue(pageDocs(2) as never);
+    vi.mocked(sdk.getDocs).mockResolvedValue(pageDocs(2, 3) as never);
+    const fs = await load();
+    expect(await fs.loadRecipePages('b1', 'r1', 3)).toEqual(['p2', 'p3']);
+  });
+
+  it('offline, gives what the cache has and null for the rest', async () => {
+    const sdk = await import('firebase/firestore');
+    vi.mocked(sdk.getDocsFromCache).mockRejectedValue(new Error('unavailable'));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const fs = await load();
+    expect(await fs.loadRecipePages('b1', 'r1', 3)).toEqual([null, null]);
+    expect(sdk.getDocs).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it('a failed server read keeps the cached pages', async () => {
+    const sdk = await import('firebase/firestore');
+    vi.mocked(sdk.getDocsFromCache).mockResolvedValue(pageDocs(2) as never);
+    vi.mocked(sdk.getDocs).mockRejectedValue(new Error('permission-denied'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fs = await load();
+    expect(await fs.loadRecipePages('b1', 'r1', 3)).toEqual(['p2', null]);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('recipe pages: a hostile pageCount', () => {
+  it('never deletes or loads more than 4 pages', async () => {
+    const sdk = await import('firebase/firestore');
+    vi.mocked(sdk.deleteDoc).mockClear();
+    const fs = await load();
+    fs.deleteRecipeDoc('b1', 'r1', 1e9);
+    expect(sdk.deleteDoc).toHaveBeenCalledTimes(4); // pages 2–4 and the recipe
+    expect(await fs.loadRecipePages('b1', 'r1', 1e9)).toHaveLength(3);
   });
 });

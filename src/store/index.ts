@@ -13,6 +13,8 @@ import {
   replayUnsentWrites,
   saveRecipe,
   deleteRecipeDoc,
+  saveRecipePages,
+  loadRecipePages as fetchRecipePages,
   saveMealEntry,
   deleteMealEntryDoc,
   patchShoppingItems,
@@ -67,6 +69,7 @@ import {
 import { categoryKey, defaultCategory, defaultShelf } from '../lib/ingredients';
 import { clearUnsentWrites } from '../lib/unsentWrites';
 import { reportError } from '../lib/errorReporting';
+import { safePageCount } from '../lib/recipePages';
 import {
   byUpdatedAt,
   byUpdatedAtISO,
@@ -135,9 +138,15 @@ interface Store extends AppState {
   closeSupportPanel: () => void;
 
   // Recipe actions
-  addRecipe: (recipe: Omit<Recipe, 'userId'>) => Promise<void>;
+  /** `extraPages` are pages 2..N of a multi-page photo import (ADR 0026). */
+  addRecipe: (recipe: Omit<Recipe, 'userId'>, extraPages?: string[]) => Promise<void>;
   updateRecipe: (recipe: Recipe) => Promise<void>;
   deleteRecipe: (id: string) => void;
+  // Pages 2..N of multi-page photo imports, by recipe id, once loaded; null
+  // for a page that couldn't be had. Session only: offline copies live in
+  // Firestore's local cache, which loadRecipePages reads first.
+  recipePages: Record<string, (string | null)[]>;
+  loadRecipePages: (recipeId: string) => Promise<void>;
 
   // Meal plan actions
   addMealEntry: (entry: MealEntry) => void;
@@ -663,14 +672,20 @@ export const useStore = create<Store>()(
       tipPromptShown: false,
       tipPromptMilestone: null,
       supportPanelOpen: false,
+      recipePages: {},
 
-      addRecipe: async (recipe) => {
+      addRecipe: async (recipe, extraPages = []) => {
         // userId records who added it; the bistro it lives in is the scope.
         const uid = get().user?.uid ?? '';
         const scope = scopeOf(get());
-        const recipeWithUser: Recipe = { ...recipe, userId: uid };
+        // Extra pages are kept only once the library is at bistros/{uid}: the
+        // one-off copy from the legacy users/{uid} paths doesn't bring
+        // subcollections across.
+        const pages = get().bistroMigrated ? extraPages : [];
+        const recipeWithUser: Recipe = { ...recipe, userId: uid, pageCount: pages.length ? pages.length + 1 : undefined };
         set((s) => ({
           recipes: [recipeWithUser, ...s.recipes],
+          recipePages: pages.length ? { ...s.recipePages, [recipe.id]: pages } : s.recipePages,
           knownSources: s.knownSources.includes(recipeWithUser.source)
             ? s.knownSources
             : [...s.knownSources, recipeWithUser.source],
@@ -682,9 +697,21 @@ export const useStore = create<Store>()(
           set({ tipPromptShown: true, tipPromptMilestone: ownCount });
         }
         if (scope) {
+          // Pages first: both queue offline, and the recipe write may time out.
+          if (pages.length) saveRecipePages(scope, recipe.id, pages);
           await saveRecipe(scope, recipeWithUser);
           saveKnownSources(scope, get().knownSources);
         }
+      },
+
+      loadRecipePages: async (recipeId) => {
+        const recipe = get().recipes.find((r) => r.id === recipeId);
+        const scope = scopeOf(get());
+        const count = safePageCount(recipe?.pageCount);
+        const have = get().recipePages[recipeId];
+        if (!scope || count < 2 || (have && have.length === count - 1 && have.every(Boolean))) return;
+        const pages = await fetchRecipePages(scope, recipeId, count);
+        set((s) => ({ recipePages: { ...s.recipePages, [recipeId]: pages } }));
       },
 
       dismissTipPrompt: () => set({ tipPromptMilestone: null }),
@@ -705,9 +732,14 @@ export const useStore = create<Store>()(
       },
 
       deleteRecipe: (id) => {
-        set((s) => ({ recipes: s.recipes.filter((r) => r.id !== id) }));
+        const pageCount = get().recipes.find((r) => r.id === id)?.pageCount;
+        set((s) => {
+          const recipePages = { ...s.recipePages };
+          delete recipePages[id];
+          return { recipes: s.recipes.filter((r) => r.id !== id), recipePages };
+        });
         const scope = scopeOf(get());
-        if (scope) deleteRecipeDoc(scope, id);
+        if (scope) deleteRecipeDoc(scope, id, pageCount);
       },
 
       addMealEntry: (entry) => {
@@ -939,6 +971,7 @@ export const useStore = create<Store>()(
           removedFromBistro: null,
           tipPromptMilestone: null,
           supportPanelOpen: false,
+          recipePages: {},
         });
       },
 

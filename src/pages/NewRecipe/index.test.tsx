@@ -94,4 +94,39 @@ describe('NewRecipePage photo pages (#277)', () => {
     expect(sent).toEqual(names.map((n) => `data:image/jpeg;base64,${btoa(n)}`));
     expect(screen.getByAltText('Cover preview')).toHaveAttribute('src', `resized:${sent[0]}`);
   });
+
+  it('saves every page with the recipe: page 1 as the original, pages 2 and 3 alongside (#279)', async () => {
+    extractRecipeFromImages.mockResolvedValue({ title: 'Three-page pie', steps: ['Bake'], extractionMethod: 'gemini-vision' });
+    const addRecipe = vi.fn(async () => {});
+    useStore.setState({ addRecipe });
+    const user = userEvent.setup();
+    const { container } = render(<MemoryRouter><NewRecipePage /></MemoryRouter>);
+
+    const names = ['one', 'two', 'three'];
+    const urls = names.map((n) => `data:image/jpeg;base64,${btoa(n)}`);
+    await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, names.map((n) => new File([n], `${n}.jpg`, { type: 'image/jpeg' })));
+    for (let i = 0; i < names.length - 1; i++) await user.click(await screen.findByRole('button', { name: `Add page ${i + 1}` }));
+    await user.click(await screen.findByRole('button', { name: 'Create recipe from 3 pages' }));
+    await user.click(await screen.findByRole('button', { name: 'Save recipe' }));
+
+    expect(addRecipe).toHaveBeenCalledTimes(1);
+    const [recipe, extraPages] = addRecipe.mock.calls[0] as unknown as [{ originalImage: string }, string[]];
+    expect(recipe.originalImage).toBe(`resized:${urls[0]}`);
+    expect(extraPages).toEqual([`resized:${urls[1]}`, `resized:${urls[2]}`]);
+  });
+
+  it('a single photo is saved with no extra pages, as before', async () => {
+    extractRecipeFromImages.mockResolvedValue({ title: 'One-page soup', steps: ['Stir'] });
+    const addRecipe = vi.fn(async () => {});
+    useStore.setState({ addRecipe });
+    const user = userEvent.setup();
+    const { container } = render(<MemoryRouter><NewRecipePage /></MemoryRouter>);
+
+    await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, [new File(['one'], 'one.jpg', { type: 'image/jpeg' })]);
+    await user.click(await screen.findByRole('button', { name: 'Create recipe' }));
+    await user.click(await screen.findByRole('button', { name: 'Save recipe' }));
+
+    const [, extraPages] = addRecipe.mock.calls[0] as unknown as [unknown, string[]];
+    expect(extraPages).toEqual([]);
+  });
 });

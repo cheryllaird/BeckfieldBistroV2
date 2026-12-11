@@ -8,6 +8,10 @@ export const replayUnsentWrites = vi.fn();
 export const subscribeToIncomingShares = vi.fn(() => () => {});
 export const saveRecipe = vi.fn(async () => {});
 export const deleteRecipeDoc = vi.fn();
+export const saveRecipePages = vi.fn();
+export const loadRecipePages = vi.fn(async (_bistroId: string, _recipeId: string, pageCount: number): Promise<(string | null)[]> =>
+  Array.from({ length: Math.max(0, pageCount - 1) }, () => null),
+);
 export const saveMealEntry = vi.fn();
 export const deleteMealEntryDoc = vi.fn();
 export const patchShoppingItems = vi.fn();

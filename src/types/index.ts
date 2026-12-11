@@ -27,6 +27,12 @@ export interface Recipe {
   sourceUrl?: string;
   coverImage?: string;
   originalImage?: string;
+  /**
+   * Pages in the photo import, when more than one (ADR 0026). Page 1 is
+   * `originalImage`; pages 2..pageCount are docs in the recipe's `pages`
+   * subcollection, loaded on demand. Absent for single-photo and older recipes.
+   */
+  pageCount?: number;
   servings: number;
   prepTime: string;
   totalTime: string;
