@@ -239,10 +239,15 @@ export const MIN_REMAINING_MS = 15_000;
 // Held back from photo vision for OCR (#296). Without it a slow fallback could
 // use the whole budget, so a hang or a RECITATION block ended as "busy, try
 // again" instead of reaching OCR and the local parser (ADR 0010). One page's
-// worth: later pages need MIN_REMAINING_MS each to start (ocrPages), and the
+// worth: later pages need OCR_LATER_PAGE_MIN_MS each to start (ocrPages), and the
 // read ends as "too many pages" when they don't fit. Trade-off: a fallback
 // slower than ~23 s now ends as an OCR result rather than a Gemini one.
 export const OCR_RESERVE_MS = MIN_REMAINING_MS;
+// Least time left to start OCR on a page after the first. The worker is warm by
+// then, so a page takes a few seconds: on 2026-12-11 a cold first page took 5 s
+// in all, yet page 2 wasn't started with 13.7 s left under the old 15 s gate.
+// Starting is safe either way, as every page is raced against the budget.
+export const OCR_LATER_PAGE_MIN_MS = 6_000;
 
 // RECITATION — Gemini blocks a candidate when its OUTPUT reproduces copyrighted
 // material (published cookbooks, recipe sites) too closely. It is the generated
@@ -557,7 +562,7 @@ async function withinTime<T>(work: Promise<T>, ms: number): Promise<T | typeof O
   }
 }
 
-// OCR every page in order. Each page after the first needs MIN_REMAINING_MS
+// OCR every page in order. Each page after the first needs OCR_LATER_PAGE_MIN_MS
 // left to start, and every page must finish within what's left of the request
 // budget: a slow page would otherwise run into Vercel's limit and the user
 // would get a bare 504. Either way the whole read stops, so the user never gets
@@ -565,7 +570,7 @@ async function withinTime<T>(work: Promise<T>, ms: number): Promise<T | typeof O
 async function ocrPages(pages: PhotoPage[], timer: Timer, remainingMs: () => number, log: Logger): Promise<OcrPagesResult> {
   const results: OcrResult[] = [];
   for (let i = 0; i < pages.length; i++) {
-    if (i > 0 && remainingMs() < MIN_REMAINING_MS) return { kind: 'out-of-time' };
+    if (i > 0 && remainingMs() < OCR_LATER_PAGE_MIN_MS) return { kind: 'out-of-time' };
     try {
       const giveUp = new AbortController();
       const page = timer.stage('ocrPreprocess', () => preprocessForOcr(Buffer.from(pages[i].base64, 'base64')))

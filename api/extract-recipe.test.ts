@@ -402,18 +402,35 @@ describe('extract-recipe multi-page photos (#277)', () => {
   it('runs out of time between pages: a clear "too many pages" error, never a partial recipe', async () => {
     generateContent.mockImplementation(async () => { clock += 5_000; throw new Error('Candidate was blocked due to RECITATION'); });
     recognize.mockImplementation(async (buf: Buffer) => {
-      clock += 16_000; // slow cold pages
+      clock += 20_000; // very slow pages
       const n = Number(buf.toString().replace('page', ''));
       return { text: pageText(n), rawText: pageText(n), confidence: 90, columnsReflowed: false };
     });
     const res = await callBody({ images: PAGES });
 
-    expect(recognize).toHaveBeenCalledTimes(2); // 37 s used: no time to start page 3
+    expect(recognize).toHaveBeenCalledTimes(2); // 45 s used: no time to start page 3
     expect(res.status).toHaveBeenCalledWith(422);
     expect(res.json).toHaveBeenCalledWith({ error: TOO_MANY_PAGES_MESSAGE });
     const [, lifetime] = setDoc.mock.calls[0];
     expect(lifetime.counts).toEqual({ failed: { inc: 1 } });
     expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-too-many-pages': { inc: 1 } });
+  });
+
+  // Production, 2026-12-11: vision used 31 s, a cold page 1 took 5 s, and page 2
+  // was refused with 13.7 s left under the old 15 s gate.
+  it('starts a warm later page with a few seconds left (#296 follow-up)', async () => {
+    generateContent.mockImplementation(async () => { clock += 15_500; throw overloaded(); });
+    recognize.mockImplementation(async (buf: Buffer) => {
+      clock += 5_000;
+      const n = Number(buf.toString().replace('page', ''));
+      return { text: pageText(n), rawText: pageText(n), confidence: 90, columnsReflowed: false };
+    });
+    const res = await callBody({ images: PAGES.slice(0, 2) });
+
+    expect(recognize).toHaveBeenCalledTimes(2); // page 2 starts with ~14 s left
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].extractionMethod).toBe('ocr+local');
+    expect(res.json.mock.calls[0][0].ocrText).toBe([1, 2].map(pageText).join('\n\n'));
   });
 
   it('a page that runs past the budget stops the read with "too many pages" and drops the busy worker', async () => {
