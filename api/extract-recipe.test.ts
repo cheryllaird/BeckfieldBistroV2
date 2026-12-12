@@ -40,7 +40,7 @@ vi.mock('./_utils/safeFetch.js', async (importOriginal) => ({
   safeFetchText: (...args: unknown[]) => safeFetchText(...args),
 }));
 
-import handler, { OCR_RESERVE_MS, PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS, TOO_MANY_PAGES_MESSAGE } from './extract-recipe';
+import handler, { OCR_RESERVE_MS, OCR_START_MIN_MS, PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS, TOO_MANY_PAGES_MESSAGE } from './extract-recipe';
 import { UnsafeUrlError } from './_utils/safeFetch';
 import { BAD_URL_MESSAGE, BLOCKED_SITE_MESSAGE } from './_utils/fetchErrors';
 
@@ -193,10 +193,12 @@ describe('extract-recipe time budget (#275)', () => {
   });
 
   it('stops with "busy, try again" when the deadline is reached, without starting OCR', async () => {
-    generateContent.mockImplementation(async () => { clock += 20_000; throw overloaded(); });
+    generateContent
+      .mockImplementationOnce(async () => { clock += 20_000; throw overloaded(); })
+      .mockImplementationOnce(async () => { clock += 22_000; throw overloaded(); });
     const res = await call();
 
-    expect(generateContent).toHaveBeenCalledTimes(2); // 40 s used: no time for the fallback
+    expect(generateContent).toHaveBeenCalledTimes(2); // 42 s used: no time for the fallback or OCR
     expect(recognize).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(503);
     expect(res.json).toHaveBeenCalledWith({ error: BUSY });
@@ -206,7 +208,7 @@ describe('extract-recipe time budget (#275)', () => {
   });
 
   it('a quota error with no time left for the fallback keeps the quota message', async () => {
-    generateContent.mockImplementationOnce(async () => { clock += 40_000; throw Object.assign(new Error('429 Too Many Requests'), { status: 429 }); });
+    generateContent.mockImplementationOnce(async () => { clock += 41_000; throw Object.assign(new Error('429 Too Many Requests'), { status: 429 }); });
     recognize.mockRejectedValue(new Error('tesseract crashed'));
     const res = await call();
 
@@ -258,7 +260,9 @@ describe('extract-recipe time budget (#275)', () => {
   it('a fallback that hangs to its cap leaves time for OCR, not "busy" (#296)', async () => {
     generateContent
       .mockImplementationOnce(async () => { clock += PRIMARY_CALL_TIMEOUT_MS; throw timedOut(); })
-      .mockImplementationOnce(async () => { clock += timeoutsUsed()[1]; throw timedOut(); });
+      // The abort fires a little after the cap, as it does in production
+      // (18:12 and 18:14 UTC on 2026-12-11 had 14.5 s left, not 15 s).
+      .mockImplementationOnce(async () => { clock += timeoutsUsed()[1] + 500; throw timedOut(); });
     recognize.mockResolvedValue({ text: 'Soup\nIngredients\n1 onion\nMethod\n1. Boil', rawText: '', confidence: 90, columnsReflowed: false });
     const res = await call();
 
@@ -268,8 +272,17 @@ describe('extract-recipe time budget (#275)', () => {
     expect(['ocr+local', 'ocr+gemini']).toContain(res.json.mock.calls[0][0].extractionMethod);
   });
 
+  it('starts OCR with less than the reserve left, down to OCR_START_MIN_MS', async () => {
+    generateContent.mockImplementationOnce(async () => { clock += REQUEST_BUDGET_MS - OCR_START_MIN_MS; throw new Error('Candidate was blocked due to RECITATION'); });
+    recognize.mockResolvedValue({ text: 'Soup\nIngredients\n1 onion\nMethod\n1. Boil', rawText: '', confidence: 90, columnsReflowed: false });
+    const res = await call();
+
+    expect(recognize).toHaveBeenCalledTimes(1);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
   it('out of time before OCR after RECITATION gives the copyright message, not "try again" (#296)', async () => {
-    generateContent.mockImplementationOnce(async () => { clock += 40_000; throw new Error('Candidate was blocked due to RECITATION'); });
+    generateContent.mockImplementationOnce(async () => { clock += 41_000; throw new Error('Candidate was blocked due to RECITATION'); });
     const res = await call();
 
     expect(recognize).not.toHaveBeenCalled();
