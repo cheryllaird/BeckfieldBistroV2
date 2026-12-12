@@ -14,7 +14,7 @@ import type { VercelRequest } from '@vercel/node';
 // any value passed to `redact` (the uid, the email). Never log recipe text,
 // model output or request bodies: log lengths and error messages instead.
 
-export type LogFields = Record<string, string | number | boolean | undefined>;
+type LogFields = Record<string, string | number | boolean | undefined>;
 
 export interface Logger {
   info(msg: string, fields?: LogFields): void;
