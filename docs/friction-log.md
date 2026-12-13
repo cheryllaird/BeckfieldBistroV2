@@ -361,3 +361,14 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** done here: only a string `error` is shown; anything else falls back to a
   readable message and is reported with the status and platform error code.
 - **Status:** fixed on branch claude/extract-error-message-1797012266
+
+### 2026-12-11: A time-budget test used an exact clock, so an off-by-milliseconds bug shipped
+- **Who:** agent (interactive)
+- **Task:** photo imports still failing after the OCR reserve fix (#296, #297)
+- **Friction:** the test for "a fallback that hangs to its cap leaves time for OCR" moved the mock
+  clock to exactly the cap, leaving exactly 15 s, which passed the 15 s OCR gate. In production the
+  abort returns a little late (14.5 s left), so every such hang still ended as "busy". Time-budget
+  tests should add realistic slop at the boundaries.
+- **Suggested fix:** done here: the test adds 500 ms of abort latency, and OCR's start gate
+  (`OCR_START_MIN_MS`, 10 s) sits below the 15 s reserve.
+- **Status:** fixed on branch claude/ocr-start-gate-1797012915

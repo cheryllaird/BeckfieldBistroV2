@@ -160,7 +160,9 @@ under 3.8 MB (ADR 0021).
    running out of time before OCR (below).
    Vision never eats into OCR's time: it runs against the budget less
    `OCR_RESERVE_MS` (15 s), so a hung or RECITATION-blocked vision call still leaves
-   one page's OCR its turn (#296). The page is given up on through an `AbortSignal` passed to
+   one page's OCR its turn (#296). OCR starts with as little as `OCR_START_MIN_MS`
+   (10 s) left: a call aborted at its cap returns a little late, so the full reserve is
+   never quite there afterwards (with the gate at 15 s every such hang ended as "busy"). The page is given up on through an `AbortSignal` passed to
    `recognize`: if it's still queued it is skipped, and if it's running only its own
    worker is killed (its job rejects, because tesseract.js's `terminate()` alone would
    leave it hanging), so later requests on the instance don't queue behind it. `preprocessForOcr`
@@ -225,8 +227,8 @@ under 3.8 MB (ADR 0021).
   `OCR_RESERVE_MS` (15 s), which is kept for OCR (#296). After a 12 s primary hang that
   gives the fallback about 23 s; a slower fallback now ends as an OCR result instead of
   a Gemini one (accepted trade-off). With less than `MIN_REMAINING_MS` (15 s) left, no
-  further Gemini call starts (`DeadlineError`). If the photo path still has no time for
-  OCR, the user is told why vision failed via `sendGeminiError` (RECITATION → 422
+  further Gemini call starts (`DeadlineError`). If the photo path has less than
+  `OCR_START_MIN_MS` (10 s) left for OCR, the user is told why vision failed via `sendGeminiError` (RECITATION → 422
   copyright message, quota → 429), and only otherwise the 503 "high demand, try again"
   — never a cut-off. If OCR already ran, a deadline on the OCR + Gemini step still falls to the
   local parser, which is instant.
