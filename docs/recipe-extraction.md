@@ -481,7 +481,7 @@ trace through Tesseract's dynamic `require`. **Removing that glob breaks OCR at 
   retain runtime logs for the requested time range"), and read them soon after a report.
   Older failures are only visible as counts and `fallbackReasons` in `analytics/extractionStats`
   (§9). Every URL-path outcome (fetch failures, `url+structured`, `url+gemini`, Gemini
-  failures) has a handler test in `api/extract-recipe.test.ts`.
+  failures) has a handler test in `api/_tests/extract-recipe.test.ts`.
 - **Response fields** `extractionMethod` and `ocrText` tell you which path ran and what
   the OCR actually read.
 - Tesseract bundling can only be fully verified on a **Vercel preview deploy** — a local

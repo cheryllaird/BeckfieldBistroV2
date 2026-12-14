@@ -6,7 +6,7 @@
 // user is asked to accept again. An empty termsVersion turns the step off.
 
 export const LEGAL = {
-  termsVersion: '2026-10-17',
+  termsVersion: '2026-12-14',
   termsUrl: '/terms',
   privacyUrl: '/privacy',
   copyrightUrl: '/copyright',

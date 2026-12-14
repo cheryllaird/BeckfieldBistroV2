@@ -1,6 +1,6 @@
 # Privacy Policy
 
-*Effective 12 November 2026*
+*Effective 14 December 2026*
 
 This policy explains what personal data Beckfield Bistro collects, why, and what your rights are. Cheryl Laird is the controller of this data under UK data protection law (the UK GDPR and the Data Protection Act 2018). Contact us at cheryl.laird@outlook.com.
 
@@ -29,6 +29,7 @@ We do not use your data for advertising, sell it, or use it to train AI models.
 | Vercel Inc. | Hosts the app and runs its server functions, as our processor | United States and other regions |
 | Google (Gemini API) | Reads recipe photos and pages when you extract a recipe. This uses your own API key, under your own agreement with Google | United States and other regions |
 | People you share with, and members of your bistro | See the recipes and data you share with them | Wherever they are |
+| Anyone with a public link you made | Sees a copy of that one recipe and its source, never your name, email address or account ID | Wherever they are |
 
 If you choose "Buy me a coffee", Ko-fi's tipping page opens inside the app. Ko-fi (and the payment provider you pick there) then receive your IP address and device information, may set their own cookies, and handle any tip under their own privacy policies. Nothing is loaded from Ko-fi unless you open it.
 
@@ -42,10 +43,11 @@ Some of these providers process data outside the UK, including in the United Sta
 
 - Account data and your content: until you delete it or your account.
 - Recipe shares and bistro invitations that are never accepted: deleted 90 days after they are sent.
+- Public recipe links: until someone in the bistro stops sharing the link, or the recipe or your account is deleted. We store which account made each link so we can delete it with your account.
 - Server logs: kept by Vercel, our host, for a short period (no more than a few days).
 - Backups: we keep a weekly backup of the database for 8 weeks, and a 7-day history used only to recover from mistakes.
 
-You can delete your account in Settings → Account → Delete account. This immediately deletes your account, your own bistro and everything in it, your saved API key, and any shares and invitations you sent or received that are still pending. Members of your bistro lose access to it. Recipes you added to someone else's bistro stay there for its members, and a recipe you sent that someone has already saved belongs to them. Deleted data is removed from backups as they expire, within 8 weeks.
+You can delete your account in Settings → Account → Delete account. This immediately deletes your account, your own bistro and everything in it, your saved API key, any shares and invitations you sent or received that are still pending, and every public link you made or that showed a recipe from your own bistro. Members of your bistro lose access to it. Recipes you added to someone else's bistro stay there for its members, and a recipe you sent that someone has already saved belongs to them. Deleted data is removed from backups as they expire, within 8 weeks.
 
 ### 5. Your rights
 

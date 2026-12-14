@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { onAuthStateChanged, getRedirectResult } from 'firebase/auth';
 import { auth, firebaseConfigured } from './lib/firebase';
@@ -23,6 +23,10 @@ import { PantryPage } from './pages/Pantry/index';
 import { SettingsPage } from './pages/Settings/index';
 import { LegalPage } from './pages/Legal/index';
 import { legalPathOf } from './legal/pages';
+import { publicTokenOf } from './lib/publicRecipe';
+
+// Public recipe links (ADR 0028): loaded only when one is opened.
+const PublicRecipePage = lazy(() => import('./pages/PublicRecipe/index'));
 
 function FirebaseSetupScreen() {
   return (
@@ -147,8 +151,18 @@ function AuthenticatedApp() {
 }
 
 export default function App() {
-  // The legal pages are public: they render before any sign-in or setup gate.
-  const legalPath = legalPathOf(useLocation().pathname);
+  const { pathname } = useLocation();
+  // Public recipe links and the legal pages are public: they render before
+  // any sign-in or setup gate, and never touch Firebase.
+  const publicToken = publicTokenOf(pathname);
+  if (publicToken) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
+        <PublicRecipePage token={publicToken} />
+      </Suspense>
+    );
+  }
+  const legalPath = legalPathOf(pathname);
   if (legalPath) return <LegalPage path={legalPath} />;
   if (!firebaseConfigured) return <FirebaseSetupScreen />;
   return <AuthenticatedApp />;

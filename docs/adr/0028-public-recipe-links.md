@@ -1,0 +1,72 @@
+# 0028. Serve public recipe links as frozen copies from an unauthenticated API handler
+
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Deciders:** Cheryl Laird (PR reviewer)
+- **PR:** issue #202
+
+## Context
+
+Recipes could only be shared with people who already have an account (ADR 0006 bistros, and
+`api/share-recipe.ts` email shares). Users want to send one recipe to anyone, as a link that
+opens without signing in (#202). Until now every `api/` handler required `getUser`, and
+`firestore.rules` is the access boundary for client data (ADR 0002), so a signed-out visitor
+has no way to read anything. Recipes can carry content the user doesn't own (cookbook photos,
+text and images from websites), and the Terms promised that shared content stays private.
+
+## Decision
+
+- **Frozen copy.** `POST /api/public-recipe { bistroId, recipeId, confirmRights }` (signed in, bistro
+  member only) reads the recipe server-side and stores an allow-listed copy at
+  `publicRecipes/{token}`: `{ fromUid, bistroId, recipeId, createdAt, recipe }`. The token is 192
+  random bits (`publicRecipeRules.ts`). Edits after publishing don't change the copy.
+  One link per recipe: posting again returns the existing token. Reuses the sanitisers and the
+  50-a-day quota from `shareRules.ts`.
+- **First unauthenticated handler.** `GET /api/public-recipe?token=` needs no sign-in. It returns
+  only the allow-listed fields, rebuilt again on the way out, with `X-Robots-Tag: noindex` and
+  `Cache-Control: no-store`, and a best-effort per-instance rate limit keyed by a hash of the
+  caller's IP (the `/api/track` limiter). Unknown, malformed, revoked and orphaned tokens all get
+  the same `404 { error: 'Not found' }`. No other handler may drop `getUser`.
+- **Images and attribution.** The copy never holds `originalImage` (the photo of the page), the
+  sharer's name, email or uid in anything served, or a cover image hotlinked from another site:
+  only a cover stored in the recipe as a data URL is kept. `source`/`sourceUrl` are kept and
+  shown. The user ticks a box confirming they have the right to share before the first publish;
+  the server refuses to create a link without `confirmRights: true`.
+- **Revocation.** `DELETE /api/public-recipe?bistroId=&recipeId=` lets any bistro member stop
+  sharing. Deleting a recipe calls it when online, and GET also drops a copy whose source recipe
+  no longer exists, so a delete made offline still ends the link. Account deletion removes links
+  by `fromUid` and links into the user's own bistro (ADR 0011).
+- **No expiry.** Links last until revoked. They hold no data about people who haven't signed up,
+  so ADR 0012 doesn't apply.
+- **No rules entry.** `publicRecipes` has no `firestore.rules` match, so clients are denied, like
+  `sharedRecipes`.
+- **Client.** `/r/:token` is routed in `App.tsx` before any sign-in or setup gate and lazy-loaded
+  (`pages/PublicRecipe`). It makes one plain `fetch` (`lib/publicRecipe.ts`) and never calls
+  Firebase or the store. The Terms, Privacy and Copyright pages cover public links, and
+  `termsVersion` moved so everyone accepts again (ADR 0013).
+- To fit the handler under Vercel's 12-function limit, tests move from `api/` to `api/_tests/`,
+  and `api/_tests/function-count.test.ts` fails CI before a deploy would.
+
+## Consequences
+
+- Shared recipes can now be seen by people without an account: copyright complaints may point
+  at a public link, and the takedown route is deleting `publicRecipes/{token}`.
+- GET costs two Firestore reads per view (the copy and an existence check on the recipe). If
+  link views grow large, cache the existence check or move to a revocation flag.
+- The rate limit is per function instance and best-effort; a determined scraper still needs a
+  192-bit token per recipe, so enumeration is not practical.
+- Two members publishing the same recipe at the same instant can create two tokens; both work
+  and both are removed by Stop sharing. Acceptable rather than adding a transaction.
+- Recipes in pre-bistro (`users/`) roots can't be published; the app migrates every account
+  before use.
+- Follow-ups (sub-issues of #202): link previews (OG tags, #203), a "Your public links" list,
+  refreshing a copy after edits.
+
+## Alternatives considered
+
+- **Live view of the recipe** (serve the current recipe by id): edits and photos would leak
+  through, and revoking would need a flag on every recipe. Rejected for the frozen copy.
+- **Firestore rules allowing public reads of a collection:** the client would load the
+  Firebase SDK for signed-out visitors, and field allow-listing would rest on rules alone.
+- **Expiring links:** simpler retention, but recipients' bookmarks would break; nothing in the
+  copy is about a person who hasn't signed up.

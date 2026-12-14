@@ -6,8 +6,13 @@ import { makePantryItem, makeRecipe, makeShoppingItem } from '../test/factories'
 // mock: without VITE_FIREBASE_* env it exports auth/db as null.
 vi.mock('../lib/firestore');
 vi.mock('../lib/idbStorage');
+vi.mock('../lib/publicLinks', () => ({
+  requestPublicLink: vi.fn(async () => ({ token: 't' })),
+  revokePublicLink: vi.fn(async () => {}),
+}));
 
 const firestore = await import('../lib/firestore');
+const publicLinks = await import('../lib/publicLinks');
 const { useStore } = await import('./index');
 
 const initialState = useStore.getState();
@@ -138,6 +143,23 @@ describe('recipes', () => {
     useStore.getState().deleteRecipe('r1');
     expect(useStore.getState().recipes).toEqual([]);
     expect(firestore.deleteRecipeDoc).toHaveBeenCalledWith('user-1', 'r1', undefined);
+  });
+
+  it("stops the recipe's public link when it is deleted (ADR 0028)", async () => {
+    signedIn();
+    useStore.setState({ activeBistroId: 'b1', recipes: [makeRecipe({ id: 'r1' })] });
+    useStore.getState().deleteRecipe('r1');
+    expect(publicLinks.revokePublicLink).toHaveBeenCalledWith('b1', 'r1');
+  });
+
+  it('leaves revoking to the server when the recipe is deleted offline', async () => {
+    signedIn();
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1' })] });
+    useStore.getState().deleteRecipe('r1');
+    expect(firestore.deleteRecipeDoc).toHaveBeenCalled();
+    expect(publicLinks.revokePublicLink).not.toHaveBeenCalled();
+    onLine.mockRestore();
   });
 });
 

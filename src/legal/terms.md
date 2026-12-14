@@ -1,6 +1,6 @@
 # Terms of Service
 
-*Effective 17 October 2026*
+*Effective 14 December 2026*
 
 These terms are an agreement between you and Cheryl Laird ("we", "us") for your use of Beckfield Bistro (the "app"). By creating an account or using the app, you agree to them. If you don't agree, please don't use the app.
 
@@ -24,13 +24,15 @@ You are responsible for what happens under your account. Tell us at cheryl.laird
 
 - **You keep ownership** of your content, as far as you own it. We claim no ownership of it.
 - **You promise you are allowed to save it.** Recipes, cookbook pages, photographs and website text may belong to other people. By adding content, you confirm that you have the right to keep a copy for your own personal use, or that the law allows you to.
-- **Personal, non-commercial use only.** Your library is for your own household's use. You must not use the app to republish, sell or distribute other people's recipes, cookbook pages or photographs.
+- **Personal, non-commercial use only.** Your library is for your own household's use. You must not use the app to republish, sell or distribute other people's recipes, cookbook pages or photographs. This includes public links (see section 5): only make a public link for a recipe you have the right to share with anyone, such as your own recipe, or one whose source allows it.
 - **Respect the source.** We encourage you to keep the source name and link on each recipe. The app saves them where it can.
-- **Licence to us.** You give us a non-exclusive, worldwide, royalty-free licence to store, copy, process and display your content only as needed to run the app for you and the people you choose to share with. This licence ends when you delete the content, except for copies in backups, which are deleted within 8 weeks.
+- **Licence to us.** You give us a non-exclusive, worldwide, royalty-free licence to store, copy, process and display your content only as needed to run the app for you and the people you choose to share with, including anyone who opens a public link you make. This licence ends when you delete the content, except for copies in backups, which are deleted within 8 weeks.
 
 ### 5. Sharing and shared libraries
 
 You can send a recipe to someone by email, and invite people to a shared library (a "bistro"). Shared content stays private between you and the people you choose. Only share with people you know, such as family and friends, and only content you are allowed to share. Shares and invitations that aren't accepted within 90 days are deleted. Members of a bistro can see, edit and delete the recipes, meal plans and shopping lists in it.
+
+You can also make a **public link** to one recipe. Anyone with the link can see a copy of that recipe without an account, so it is no longer private. The copy shows the recipe's source and link, never your name or email address, and doesn't include the original photo of the recipe page. It is a copy from when the link was made: later edits don't change it. Before making a link you confirm that you have the right to share the recipe with anyone. Any member of the bistro can stop sharing a link at any time, and it stops working when the recipe or your account is deleted. We may disable a public link that breaks these terms, for example after a copyright complaint.
 
 ### 6. Your Gemini API key
 

@@ -10,7 +10,7 @@ import { PlanDateModal } from './PlanDateModal';
 import { ShareModal } from './ShareModal';
 import { ImageViewerModal, type ViewerPage } from './ImageViewerModal';
 import { IngredientsTab } from './IngredientsTab';
-import { MethodSteps } from './MethodSteps';
+import { MethodSteps } from '../../components/recipe/MethodSteps';
 import { RecipeHero } from './RecipeHero';
 
 type Tab = 'ingredients' | 'method';
