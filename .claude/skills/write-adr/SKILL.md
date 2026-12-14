@@ -7,7 +7,10 @@ description: Write an architecture decision record in docs/adr/ for Beckfield Bi
 
 1. Read `docs/adr/README.md` and skim the index for related ADRs. If your decision contradicts
    one, you are superseding it. Say so explicitly.
-2. Next number = highest `NNNN-*.md` in `docs/adr/` + 1 (zero-padded to 4).
+2. Next number = highest `NNNN-*.md` in `docs/adr/` **or in any open PR** + 1 (zero-padded to
+   4); open PRs reserve their numbers. Check with
+   `gh api 'repos/cheryllaird/BeckfieldBistroV2/pulls?state=open&per_page=100' --jq '.[].number'`
+   then each PR's `/files` for `docs/adr/` paths.
 3. Copy `docs/adr/0000-template.md` to `docs/adr/NNNN-kebab-case-title.md`. Title is the decision
    in the imperative ("Use X for Y").
 4. Fill every section:
