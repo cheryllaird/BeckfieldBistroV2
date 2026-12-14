@@ -82,6 +82,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const user = await getUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
   log.setUser(user.uid, user.email);
+  // Publishing puts content on the app's own domain for anyone to see, so, as
+  // with email shares, only a verified account may do it. Stopping stays open
+  // to every member.
+  if (req.method === 'POST' && !user.email) {
+    return res.status(403).json({ error: 'Verify your email address before sharing recipes.' });
+  }
 
   const params = (req.method === 'POST' ? req.body ?? {} : req.query) as Record<string, unknown>;
   const { bistroId, recipeId } = params;

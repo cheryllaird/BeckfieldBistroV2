@@ -97,6 +97,12 @@ describe('POST /api/public-recipe', () => {
     expect((await publish()).status).toBe(401);
   });
 
+  it('refuses an account without a verified email', async () => {
+    getUser.mockResolvedValue({ uid: 'u1', email: '', name: 'Cook' });
+    expect((await publish()).status).toBe(403);
+    expect([...store.keys()].some((k) => k.startsWith('publicRecipes/'))).toBe(false);
+  });
+
   it('refuses someone who is not a member of the bistro', async () => {
     getUser.mockResolvedValue({ uid: 'stranger', email: '', name: 'X' });
     expect((await publish()).status).toBe(403);
@@ -123,7 +129,7 @@ describe('POST /api/public-recipe', () => {
     expect(copy.userId).toBeUndefined();
 
     // Another member, without ticking the box again, gets the same link.
-    getUser.mockResolvedValue({ uid: 'u2', email: '', name: 'Other' });
+    getUser.mockResolvedValue({ uid: 'u2', email: 'other@example.com', name: 'Other' });
     const again = await call('POST', { body: { bistroId: 'b1', recipeId: 'r1' } });
     expect(again.body).toEqual({ token });
   });

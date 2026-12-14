@@ -16,7 +16,7 @@ text and images from websites), and the Terms promised that shared content stays
 
 ## Decision
 
-- **Frozen copy.** `POST /api/public-recipe { bistroId, recipeId, confirmRights }` (signed in, bistro
+- **Frozen copy.** `POST /api/public-recipe { bistroId, recipeId, confirmRights }` (signed in with a verified email, bistro
   member only) reads the recipe server-side and stores an allow-listed copy at
   `publicRecipes/{token}`: `{ fromUid, bistroId, recipeId, createdAt, recipe }`. The token is 192
   random bits (`publicRecipeRules.ts`). Edits after publishing don't change the copy.
@@ -42,7 +42,11 @@ text and images from websites), and the Terms promised that shared content stays
   `sharedRecipes`.
 - **Client.** `/r/:token` is routed in `App.tsx` before any sign-in or setup gate and lazy-loaded
   (`pages/PublicRecipe`). It makes one plain `fetch` (`lib/publicRecipe.ts`) and never calls
-  Firebase or the store. The Terms, Privacy and Copyright pages cover public links, and
+  Firebase or the store. `App.tsx` still imports `lib/firebase`, so the SDK module loads and
+  initialises (no listeners, no reads); on a device where the visitor is already signed in, Auth
+  restores their own session as on any app page. Moving the signed-in tree behind a lazy import
+  would avoid that at the cost of an extra chunk on every app start. `vercel.json` sends
+  `X-Robots-Tag: noindex` on `/r/*` pages as well as the API. The Terms, Privacy and Copyright pages cover public links, and
   `termsVersion` moved so everyone accepts again (ADR 0013).
 - To fit the handler under Vercel's 12-function limit, tests move from `api/` to `api/_tests/`,
   and `api/_tests/function-count.test.ts` fails CI before a deploy would.
@@ -57,6 +61,8 @@ text and images from websites), and the Terms promised that shared content stays
   192-bit token per recipe, so enumeration is not practical.
 - Two members publishing the same recipe at the same instant can create two tokens; both work
   and both are removed by Stop sharing. Acceptable rather than adding a transaction.
+- A member who leaves or is removed from a bistro keeps any link they already know until
+  someone stops sharing it: inherent to frozen copies.
 - Recipes in pre-bistro (`users/`) roots can't be published; the app migrates every account
   before use.
 - Follow-ups (sub-issues of #202): link previews (OG tags, #203), a "Your public links" list,
