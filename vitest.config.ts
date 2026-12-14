@@ -17,7 +17,8 @@ export default defineConfig({
     },
     projects: [
       {
-        // Pure logic: no DOM, no mocks.
+        // Pure logic: no DOM, no mocks. Hook and component tests must be .test.tsx (jsdom),
+        // even when they contain no JSX; a .test.ts file runs here without `document`.
         test: {
           name: 'unit',
           environment: 'node',

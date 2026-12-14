@@ -48,7 +48,7 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 | Dev page preview | `preview.html`, `src/dev/` | Dev-only, no sign-in, no Firebase; see Commands |
 | Scripts | `scripts/` | CI helpers (workflow `github-script` logic lives here as tested `.cjs` modules, e.g. `conflict-nudge.cjs`), one-off admin scripts (admin ones dry-run by default and are run by a human), and the OCR-only eval (`npm run eval:ocr`, `scripts/ocr-eval/`) |
 | Security rules | `firestore.rules` | The real access boundary for client data |
-| Tests | `*.test.ts(x)` beside the code | Factories in `src/test/factories.ts`, mocks in `src/lib/__mocks__/` |
+| Tests | `*.test.ts(x)` beside the code; `api/_tests/` for `api/` handlers | Factories in `src/test/factories.ts`, mocks in `src/lib/__mocks__/`. `.test.ts` runs in node, `.test.tsx` in jsdom: hook and component tests must be `.test.tsx`, even without JSX. Handler tests go in `api/_tests/`: every file directly in `api/` is deployed as a Vercel function, tests included |
 
 Data flow: Firestore `onSnapshot` listeners (`src/lib/firestore.ts`) → Zustand store
 (`src/store/index.ts`, persisted to IndexedDB) → components. Writes go through store actions →
@@ -86,13 +86,24 @@ before changing an area; don't silently contradict one — supersede it with a n
 - `firestore.rules` changes need: the reasoning in the PR, rules tests or a written threat
   check, and a **human** deploy (`firebase deploy` is never run by agents).
 - Never read or print `.env*` files, service accounts or tokens. Never add secrets to code,
-  tests, fixtures, docs or commit messages.
+  tests, fixtures, docs or commit messages. Fake keys in tests must be assembled at runtime
+  (e.g. `['AIza', 'x'.repeat(35)].join('')`): CI's gitleaks scan reads the whole branch history,
+  so one literal fake key in any commit keeps it red.
 - Never deploy, never push to `main`, never merge PRs. A human approves every merge.
 
 ### Legacy code that is still live
 `api/migrate-bistro.ts` and `api/_utils/legacySync.ts` keep pre-bistro accounts in sync with
 older app versions. They look like legacy but are in use: removing them needs an ADR that sets a
 sunset condition first.
+
+## Agent environment
+
+- Cloud sessions may push only to their assigned branch. When a skill names a branch pattern
+  and the session assigns one, use the session's branch.
+- GitHub release-asset downloads are blocked by the session proxy. Get CLI tools from npm, PyPI
+  or the Go module proxy (`go install …@vX.Y.Z`) instead.
+- Chromium and Playwright are preinstalled in cloud sessions (`require('playwright')`), for
+  checking `/preview.html` at phone width.
 
 ## Definition of done
 
