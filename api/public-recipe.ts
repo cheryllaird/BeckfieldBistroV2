@@ -1,0 +1,139 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { getFirestore, FieldPath, type Firestore } from 'firebase-admin/firestore';
+import { getUser } from './_utils/auth.js';
+import { checkMember, type BistroDoc } from './_utils/bistroRules.js';
+import { checkShareQuota, Invalid } from './_utils/shareRules.js';
+import { createRateLimiter } from './_utils/trackRules.js';
+import {
+  PUBLIC_GET_LIMIT,
+  PUBLIC_GET_WINDOW_MS,
+  buildPublicRecipe,
+  callerIp,
+  isDocId,
+  isPublicToken,
+  newPublicToken,
+  publicView,
+  type PublicRecipeDoc,
+} from './_utils/publicRecipeRules.js';
+import { createLogger, hashUid } from './_utils/log.js';
+
+// Public recipe links (ADR 0028).
+//
+//   GET    /api/public-recipe?token=<t>               no sign-in: the frozen copy, or 404
+//   POST   /api/public-recipe { bistroId, recipeId, confirmRights }
+//                                                     a member gets the recipe's link, made on first use
+//   DELETE /api/public-recipe?bistroId=<b>&recipeId=<r>  any member stops sharing it
+//
+// GET is the app's only handler that serves data without a signed-in user. It
+// answers an unknown, revoked or orphaned token with the same 404, and drops a
+// copy whose recipe has since been deleted, so a link never outlives its recipe
+// even when the delete happened offline.
+
+const allow = createRateLimiter(PUBLIC_GET_LIMIT, PUBLIC_GET_WINDOW_MS);
+const NOT_FOUND = { error: 'Not found' };
+
+const links = (db: Firestore) => db.collection('publicRecipes');
+const recipeRef = (db: Firestore, bistroId: string, recipeId: string) =>
+  db.collection('bistros').doc(bistroId).collection('recipes').doc(recipeId);
+
+async function recipeExists(db: Firestore, bistroId: string, recipeId: string): Promise<boolean> {
+  // select() with no fields: an existence check that doesn't read the recipe's photos.
+  const snap = await db.collection('bistros').doc(bistroId).collection('recipes')
+    .where(FieldPath.documentId(), '==', recipeId).select().limit(1).get();
+  return !snap.empty;
+}
+
+async function getPublic(req: VercelRequest, res: VercelResponse, log: ReturnType<typeof createLogger>) {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store');
+  const ip = callerIp(req.headers['x-forwarded-for']);
+  if (!allow(hashUid(ip, 'public-recipe') ?? ip)) {
+    return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
+  }
+  const token = req.query.token;
+  if (!isPublicToken(token)) return res.status(404).json(NOT_FOUND);
+  try {
+    const db = getFirestore();
+    const ref = links(db).doc(token);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json(NOT_FOUND);
+    const data = snap.data() as PublicRecipeDoc;
+    if (!isDocId(data.bistroId) || !isDocId(data.recipeId) || !(await recipeExists(db, data.bistroId, data.recipeId))) {
+      await ref.delete();
+      log.info('dropped orphaned link');
+      return res.status(404).json(NOT_FOUND);
+    }
+    const recipe = publicView(data);
+    if (!recipe) return res.status(404).json(NOT_FOUND);
+    return res.status(200).json({ recipe });
+  } catch (err) {
+    log.error('GET failed', err);
+    return res.status(500).json({ error: "Couldn't load this recipe. Try again later." });
+  }
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const log = createLogger(req, 'public-recipe');
+  if (req.method === 'GET') return getPublic(req, res, log);
+  if (req.method !== 'POST' && req.method !== 'DELETE') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const user = await getUser(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  log.setUser(user.uid, user.email);
+
+  const params = (req.method === 'POST' ? req.body ?? {} : req.query) as Record<string, unknown>;
+  const { bistroId, recipeId } = params;
+  if (!isDocId(bistroId) || !isDocId(recipeId)) return res.status(400).json({ error: 'Missing recipe' });
+
+  try {
+    const db = getFirestore();
+    const bistro = await db.collection('bistros').doc(bistroId).get();
+    const notMember = checkMember(bistro.exists ? (bistro.data() as BistroDoc) : null, user.uid);
+    if (notMember) return res.status(notMember.status).json({ error: notMember.error });
+
+    const existing = await links(db).where('bistroId', '==', bistroId).where('recipeId', '==', recipeId).get();
+
+    if (req.method === 'DELETE') {
+      await Promise.all(existing.docs.map((d) => d.ref.delete()));
+      return res.status(200).json({ ok: true });
+    }
+
+    // Sharing the same recipe again returns the same link.
+    if (!existing.empty) return res.status(200).json({ token: existing.docs[0].id });
+
+    if (params.confirmRights !== true) {
+      return res.status(400).json({
+        error: 'Confirm you have the right to share this recipe.',
+        code: 'confirm-rights',
+      });
+    }
+
+    const recipe = await recipeRef(db, bistroId, recipeId).get();
+    if (!recipe.exists) {
+      return res.status(404).json({ error: "This recipe hasn't synced yet. Try again in a moment." });
+    }
+
+    const now = new Date();
+    const mine = await links(db).where('fromUid', '==', user.uid).select('createdAt').get();
+    const overQuota = checkShareQuota(mine.docs.map((d) => String(d.data().createdAt ?? '')), now);
+    if (overQuota) return res.status(overQuota.status).json({ error: overQuota.error });
+
+    const doc: PublicRecipeDoc = {
+      fromUid: user.uid,
+      bistroId,
+      recipeId,
+      createdAt: now.toISOString(),
+      recipe: buildPublicRecipe(recipe.data()),
+    };
+    const token = newPublicToken();
+    await links(db).doc(token).create(doc);
+    log.info('link created');
+    return res.status(200).json({ token });
+  } catch (err) {
+    if (err instanceof Invalid) return res.status(400).json({ error: err.message });
+    log.error(`${req.method} failed`, err);
+    return res.status(500).json({ error: "That didn't go through. Try again." });
+  }
+}

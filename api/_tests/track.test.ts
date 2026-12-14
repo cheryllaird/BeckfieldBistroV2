@@ -4,13 +4,13 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 const getUser = vi.fn();
 const set = vi.fn();
 const doc = vi.fn((id: string) => ({ set: (data: unknown, opts: unknown) => set(id, data, opts) }));
-vi.mock('./_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
+vi.mock('../_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
 vi.mock('firebase-admin/firestore', () => ({
   getFirestore: () => ({ collection: (name: string) => (name === 'analytics' ? { doc } : null) }),
   FieldValue: { increment: (n: number) => `INC(${n})`, serverTimestamp: () => 'NOW' },
 }));
 
-import handler from './track';
+import handler from '../track';
 
 const UID = 'uid-secret-123';
 
