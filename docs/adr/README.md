@@ -54,3 +54,4 @@ Not needed for: bug fixes, UI tweaks, refactors that keep behaviour and structur
 | [0025](0025-structured-logs-and-client-error-reporting.md) | Report client errors to `/api/log-client-error` and log every API call as scrubbed JSON | Accepted |
 | [0026](0026-keep-every-photo-page.md) | Keep pages 2–4 of a photo import as docs under the recipe | Accepted |
 | [0027](0027-keep-recipe-saves-a-crashed-sdk-refused.md) | Keep recipe saves a crashed Firestore SDK refused, and ignore crashes while the page unloads | Accepted |
+| [0028](0028-public-recipe-links.md) | Serve public recipe links as frozen copies from an unauthenticated API handler | Accepted |

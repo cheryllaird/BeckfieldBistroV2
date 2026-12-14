@@ -4,6 +4,13 @@ import type { Recipe } from '../../types';
 import { useStore } from '../../store';
 import { Button } from '../../components/ui/Button';
 import { ModalPortal } from '../../components/ui/ModalPortal';
+import { PublicLinkPanel } from './PublicLinkPanel';
+
+type Mode = 'email' | 'link';
+const MODES: { id: Mode; label: string }[] = [
+  { id: 'email', label: 'By email' },
+  { id: 'link', label: 'Public link' },
+];
 
 interface Props {
   recipe: Recipe;
@@ -14,6 +21,7 @@ export function ShareModal({ recipe, onClose }: Props) {
   const user = useStore((s) => s.user);
   const sendRecipe = useStore((s) => s.sendRecipe);
 
+  const [mode, setMode] = useState<Mode>('email');
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -54,11 +62,30 @@ export function ShareModal({ recipe, onClose }: Props) {
             </button>
           </div>
 
-          <p className="text-xs text-slate-500 mb-4">
+          <p className="text-xs text-slate-500 mb-3">
             Sharing: <strong>{recipe.title}</strong>
           </p>
 
-          {sent ? (
+          <div role="tablist" className="flex bg-slate-100 rounded-xl p-1 mb-4">
+            {MODES.map((m) => (
+              <button
+                key={m.id}
+                role="tab"
+                aria-selected={mode === m.id}
+                onClick={() => setMode(m.id)}
+                className={[
+                  'flex-1 min-h-9 text-sm font-medium rounded-lg transition-all duration-150',
+                  mode === m.id ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700',
+                ].join(' ')}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {mode === 'link' ? (
+            <PublicLinkPanel recipe={recipe} />
+          ) : sent ? (
             <div className="flex flex-col items-center gap-3 py-4">
               <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
                 <Check size={24} className="text-green-600" />

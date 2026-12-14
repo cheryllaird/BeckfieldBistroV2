@@ -503,6 +503,21 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 - **Expiry:** a share nobody saves or dismisses is deleted after **90 days**, so the
   recipient's email address isn't kept indefinitely.
 
+### 9.1 Public links
+
+- **Share → Public link** on a recipe makes a link (`/r/<token>`) anyone can open without an
+  account, sent with the phone's share sheet or copied. Sharing the same recipe again shows the
+  same link. Before the first link, the user ticks a box confirming they have the right to share
+  the recipe.
+- The page is read-only, marked "Shared from Beckfield Bistro", shows the recipe's source and
+  link, and has a plain "Join Beckfield Bistro" link to `/`. It is a copy from when the link was
+  made: never the sharer's name or email, the original page photo, or a cover image hotlinked
+  from another site. Search engines are asked not to index it.
+- Any bistro member can **Stop sharing**. The link also stops working when the recipe or the
+  sharer's account is deleted; a stopped link looks exactly like one that never existed.
+- Offline, the option shows "You're offline" and sends nothing. Links don't expire.
+- Design: [ADR 0028](adr/0028-public-recipe-links.md).
+
 ---
 
 ## 10. Sync & conflict resolution

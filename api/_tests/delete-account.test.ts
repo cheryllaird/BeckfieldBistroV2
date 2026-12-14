@@ -30,7 +30,7 @@ const fakeDb = vi.hoisted(() => {
             const v = store.get(k)?.[field];
             return op === 'array-contains' ? Array.isArray(v) && v.includes(value) : v === value;
           })
-          .map(ref);
+          .map((k) => ({ id: ref(k).id, ref: ref(k), data: () => store.get(k) }));
         return { docs, size: docs.length };
       },
     }),
@@ -85,5 +85,17 @@ describe('delete-account', () => {
     expect(res.status).toHaveBeenCalledWith(200);
     expect([...store.keys()]).toEqual(['bistros/u2/recipes/r9/pages/2']);
     expect(deleteUser).toHaveBeenCalledWith('u1');
+  });
+
+  it('removes public links the user made, and those showing their own bistro (ADR 0028)', async () => {
+    store.set('bistros/u1', { ownerUid: 'u1', memberUids: ['u1'] });
+    store.set('publicRecipes/made', { fromUid: 'u1', bistroId: 'b2', recipeId: 'r1' });
+    store.set('publicRecipes/ownBistro', { fromUid: 'u3', bistroId: 'u1', recipeId: 'r2' });
+    store.set('publicRecipes/theirs', { fromUid: 'u3', bistroId: 'b2', recipeId: 'r3' });
+
+    const res = await call();
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect([...store.keys()]).toEqual(['publicRecipes/theirs']);
   });
 });

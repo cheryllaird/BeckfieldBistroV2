@@ -1,8 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { Recipe } from '../../types';
-import { scaleIngredient } from '../../lib/utils';
-import { formatQuantity } from '../../lib/ingredients';
+import { IngredientList } from '../../components/recipe/IngredientList';
 
 interface IngredientsTabProps {
   recipe: Recipe;
@@ -11,10 +10,6 @@ interface IngredientsTabProps {
 }
 
 export function IngredientsTab({ recipe, servings, setServings }: IngredientsTabProps) {
-  const sectionsToDisplay = recipe.ingredientSections?.length
-    ? recipe.ingredientSections
-    : [{ title: '', ingredients: recipe.ingredients }];
-
   return (
     <div>
       {/* Serving adjuster */}
@@ -41,32 +36,12 @@ export function IngredientsTab({ recipe, servings, setServings }: IngredientsTab
         </div>
       </div>
 
-      {/* Ingredient sections */}
-      <div className="flex flex-col gap-4">
-        {sectionsToDisplay.map((section, sIdx) => (
-          <div key={sIdx}>
-            {section.title && (
-              <h4 className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-1">
-                {section.title}
-              </h4>
-            )}
-            <ul className="flex flex-col divide-y divide-slate-100">
-              {section.ingredients.map((ing, index) => {
-                const scaled = scaleIngredient(ing, recipe.servings, servings);
-                return (
-                  <li key={index} className="flex items-baseline justify-between py-2.5">
-                    <span className="text-sm text-slate-700">{scaled.name}</span>
-                    <span className="text-sm font-medium text-slate-900 ml-4 shrink-0">
-                      {scaled.quantity > 0 ? formatQuantity(scaled.quantity) : ''}{' '}
-                      {scaled.unit}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </div>
+      <IngredientList
+        ingredients={recipe.ingredients}
+        ingredientSections={recipe.ingredientSections}
+        baseServings={recipe.servings}
+        servings={servings}
+      />
     </div>
   );
 }

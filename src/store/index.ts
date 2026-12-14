@@ -70,6 +70,7 @@ import { categoryKey, defaultCategory, defaultShelf } from '../lib/ingredients';
 import { clearUnsentWrites } from '../lib/unsentWrites';
 import { reportError } from '../lib/errorReporting';
 import { safePageCount } from '../lib/recipePages';
+import { requestPublicLink, revokePublicLink, type PublicLinkResult } from '../lib/publicLinks';
 import {
   byUpdatedAt,
   byUpdatedAtISO,
@@ -188,6 +189,12 @@ interface Store extends AppState {
 
   // Sharing actions
   sendRecipe: (recipe: Recipe, toEmail: string) => Promise<void>;
+  /**
+   * The recipe's public link (ADR 0028): the existing one, or a new one once
+   * the user has confirmed they may share it.
+   */
+  getPublicLink: (recipeId: string, confirmRights: boolean) => Promise<PublicLinkResult>;
+  stopPublicLink: (recipeId: string) => Promise<void>;
   acceptShare: (share: SharedRecipe) => Promise<string>;
   dismissShare: (shareId: string) => Promise<void>;
   acceptAllShares: () => Promise<void>;
@@ -739,7 +746,14 @@ export const useStore = create<Store>()(
           return { recipes: s.recipes.filter((r) => r.id !== id), recipePages };
         });
         const scope = scopeOf(get());
-        if (scope) deleteRecipeDoc(scope, id, pageCount);
+        if (scope) {
+          deleteRecipeDoc(scope, id, pageCount);
+          // Best-effort: the server also stops serving a link whose recipe is gone,
+          // so a delete made offline still ends it (ADR 0028).
+          if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+            revokePublicLink(scope, id).catch(() => {});
+          }
+        }
       },
 
       addMealEntry: (entry) => {
@@ -1012,6 +1026,18 @@ export const useStore = create<Store>()(
         if (!get().user) return;
         const hasGeminiApiKey = await saveGeminiApiKey(key);
         set({ hasGeminiApiKey });
+      },
+
+      getPublicLink: (recipeId, confirmRights) => {
+        const scope = scopeOf(get());
+        if (!scope) return Promise.reject(new Error('Not signed in'));
+        return requestPublicLink(scope, recipeId, confirmRights);
+      },
+
+      stopPublicLink: (recipeId) => {
+        const scope = scopeOf(get());
+        if (!scope) return Promise.reject(new Error('Not signed in'));
+        return revokePublicLink(scope, recipeId);
       },
 
       sendRecipe: async (recipe, toEmail) => {

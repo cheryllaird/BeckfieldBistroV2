@@ -12,16 +12,16 @@ import { pendingExpiry } from './pendingExpiry.js';
 export const MAX_SHARES_PER_DAY = 50;
 
 const MAX_IMAGE_CHARS = 1_000_000; // Firestore caps a doc at 1 MiB anyway
-const IMAGE_DATA_URL = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+export const IMAGE_DATA_URL = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
-interface Ingredient {
+export interface Ingredient {
   name: string;
   quantity: number;
   unit: string;
   originalText: string;
 }
 
-interface ShareRecipe {
+export interface ShareRecipe {
   title: string;
   source: string;
   sourceUrl?: string;
@@ -48,7 +48,8 @@ export interface ShareDoc {
   expiresAt: Date;
 }
 
-class Invalid extends Error {}
+/** A field failed validation; its message is safe to show the user. */
+export class Invalid extends Error {}
 
 function text(value: unknown, max: number, field: string): string {
   if (value === undefined || value === null) return '';
@@ -98,7 +99,8 @@ function ingredient(v: unknown): Ingredient {
   };
 }
 
-function recipe(v: unknown): ShareRecipe {
+/** Rebuilds a recipe from an allow-list of fields, throwing Invalid on bad input. */
+export function sanitizeRecipe(v: unknown): ShareRecipe {
   if (!v || typeof v !== 'object') throw new Invalid('Missing recipe');
   const r = v as Record<string, unknown>;
   const title = text(r.title, 300, 'Title').trim();
@@ -161,7 +163,7 @@ export function buildShare(
       fromUid: sender.uid,
       fromName: sender.name,
       toEmail,
-      recipe: recipe(b.recipe),
+      recipe: sanitizeRecipe(b.recipe),
       createdAt: now.toISOString(),
       expiresAt: pendingExpiry(now),
     };

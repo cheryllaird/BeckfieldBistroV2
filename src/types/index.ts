@@ -44,6 +44,12 @@ export interface Recipe {
   importMeta?: ImportMeta;
 }
 
+/** The read-only copy anyone with a public link sees (ADR 0028). */
+export type PublicRecipe = Pick<
+  Recipe,
+  'title' | 'source' | 'sourceUrl' | 'coverImage' | 'servings' | 'prepTime' | 'totalTime' | 'ingredients' | 'ingredientSections' | 'steps'
+>;
+
 type MealEntryType = 'recipe' | 'custom' | 'dining-out';
 export type MealTime = 'breakfast' | 'lunch' | 'starter' | 'dinner' | 'side' | 'snack';
 

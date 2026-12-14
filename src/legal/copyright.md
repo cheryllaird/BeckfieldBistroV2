@@ -1,12 +1,12 @@
 # Copyright and Takedown Policy
 
-*Effective 17 October 2026*
+*Effective 14 December 2026*
 
 Beckfield Bistro respects copyright, and we act quickly on valid complaints. This page explains how to tell us about content you believe infringes your rights.
 
 ### 1. Our position
 
-Beckfield Bistro is a private recipe organiser. We do not publish recipes, run a public recipe catalogue, or sell content. Users add recipes to their own private libraries, and can share them only with people they choose. Our [Terms of Service](/terms) require users to have the right to save what they add, and to use their library for personal, non-commercial purposes only.
+Beckfield Bistro is a private recipe organiser. We do not publish recipes, run a public recipe catalogue, or sell content. Users add recipes to their own private libraries, and can share them with people they choose, by email or by a public link to a single recipe. Public links are not listed, searched or promoted by us, are marked so search engines don't index them, and show the recipe's source. Our [Terms of Service](/terms) require users to have the right to save what they add, to make a public link only for a recipe they have the right to share, and to use their library for personal, non-commercial purposes only.
 
 We store content at our users' direction. When we receive a valid notice, we remove or disable access to the content concerned.
 
@@ -16,7 +16,7 @@ Email cheryl.laird@outlook.com. Please include:
 
 1. your name and contact details, and, if you act for someone else, who that is;
 2. the work you own, for example the cookbook title and page, or the web page and photo;
-3. what in the app you believe infringes it, with enough detail for us to find it (for example a shared link, a screenshot, or the account email address);
+3. what in the app you believe infringes it, with enough detail for us to find it (for example a public recipe link, a screenshot, or the account email address);
 4. a statement that you believe in good faith that this use is not authorised by you, your agent or the law;
 5. a statement that the information in your notice is accurate, and that you own the rights or are authorised to act for the owner;
 6. your physical or electronic signature.

@@ -37,6 +37,7 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 |---|---|---|
 | Pages | `src/pages/<Feature>/` | `index.tsx` + sub-components and modals beside it |
 | Legal pages | `src/legal/*.md`, `src/pages/Legal/` | Terms, Privacy, Copyright; version in `src/lib/legal.ts` (ADR 0013) |
+| Public recipe links | `src/pages/PublicRecipe/`, `src/lib/publicRecipe.ts` (signed-out, no Firebase), `src/lib/publicLinks.ts`, `api/public-recipe.ts` | `/r/<token>`, routed before the sign-in gate; the only unauthenticated `api/` handler (ADR 0028) |
 | UI primitives | `src/components/ui/` | Reuse `Button`, `Card`, `Badge`, `Input` |
 | Layout | `src/components/layout/` | `AppLayout`, `Header`, `BottomNav` |
 | Client services | `src/lib/` | `firestore.ts` (all Firestore reads/writes + listeners), `apiClient.ts` (`authedFetch` for every `api/` call; readable network errors), `bistro.ts`, `account.ts`, `recipeExtraction.ts`, `shoppingSync.ts`, `networkStatus.ts`, `idbStorage.ts`, `usage.ts` (anonymous counters, ADR 0022), `errorReporting.ts` (`reportError`, ADR 0025), `unsentWrites.ts` (outbox for writes a crashed SDK refused, ADR 0019, 0027) |
@@ -48,7 +49,7 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 | Dev page preview | `preview.html`, `src/dev/` | Dev-only, no sign-in, no Firebase; see Commands |
 | Scripts | `scripts/` | CI helpers (workflow `github-script` logic lives here as tested `.cjs` modules, e.g. `conflict-nudge.cjs`), one-off admin scripts (admin ones dry-run by default and are run by a human), and the OCR-only eval (`npm run eval:ocr`, `scripts/ocr-eval/`) |
 | Security rules | `firestore.rules` | The real access boundary for client data |
-| Tests | `*.test.ts(x)` beside the code | Factories in `src/test/factories.ts`, mocks in `src/lib/__mocks__/` |
+| Tests | `*.test.ts(x)` beside the code | Factories in `src/test/factories.ts`, mocks in `src/lib/__mocks__/`. Handler tests go in `api/_tests/`: every file directly in `api/` is a Vercel function, and the plan allows 12 (`api/_tests/function-count.test.ts`) |
 
 Data flow: Firestore `onSnapshot` listeners (`src/lib/firestore.ts`) → Zustand store
 (`src/store/index.ts`, persisted to IndexedDB) → components. Writes go through store actions →
@@ -71,7 +72,8 @@ before changing an area; don't silently contradict one — supersede it with a n
 
 ### Server and security (non-negotiable)
 - Every `api/` handler authenticates with `getUser` from `api/_utils/auth.ts`. Only trust
-  verified emails (it already blanks unverified ones).
+  verified emails (it already blanks unverified ones). The one exception is the public-link GET
+  in `api/public-recipe.ts` (ADR 0028); don't add another without an ADR.
 - Every `api/` handler logs through `createLogger` (`api/_utils/log.ts`), never bare `console.*`.
   Never log request bodies, recipe text or model output: log lengths and error messages (ADR 0025).
 - Fetch user-supplied URLs **only** through `api/_utils/safeFetch.ts` (SSRF protection).
