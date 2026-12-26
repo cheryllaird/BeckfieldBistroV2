@@ -60,8 +60,9 @@ text and images from websites), and the Terms promised that shared content stays
   accepted the Terms and their opening bistro is showing, `PendingRecipeSave` fetches the public
   copy and adds it to that bistro. Only a tap sets the token, never a URL, so opening a link can't
   add anything. The API gains nothing: the copy is the one anyone can read.
-- **One way to share.** Share leads with the link for everyone; the email share (a private copy,
-  including page 1 of a photo import) stays underneath.
+- **One way to share.** A recipe's Share offers only the link, for everyone. The email share (a
+  private copy, including page 1 of a photo import) remains for recipes selected in the library,
+  which have no link of their own.
 - To fit the handler under Vercel's 12-function limit, tests move from `api/` to `api/_tests/`,
   and `api/_tests/function-count.test.ts` fails CI before a deploy would.
 

@@ -486,10 +486,11 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 
 ## 9. Recipe sharing
 
-- Any recipe can be sent to **another person by email address** — a full,
+- Recipes selected in the library can be sent to **another person by email address** — a full,
   independent copy (images, sectioned ingredients, steps), not a link back to the
   sender's copy.
-- **Single or bulk:** one recipe, or many at once to a single recipient.
+- **One or many** at once, to a single recipient. A single recipe's own Share uses a link
+  instead (§9.1).
 - **Guardrails:** the recipient email must be well-formed, and a user can't share
   with themselves.
 - **Receiving:** shares addressed to the signed-in user's email appear in a
@@ -506,8 +507,8 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 ### 9.1 Public links
 
 - **Share** on a recipe leads with one link (`/r/<token>`) for everyone, with or without an
-  account, sent with the phone's share sheet or copied. **Send privately by email** sits
-  underneath. Sharing the same recipe again keeps the same link and updates it with the latest
+  account, sent with the phone's share sheet or copied. There is no
+  email option here; sending by email is for several recipes at once, from the library (above). Sharing the same recipe again keeps the same link and updates it with the latest
   changes. The Terms, not a tick box, cover the right to share: making a link confirms it.
 - The page shows the recipe as the app does: title over the cover, Ingredients and Method tabs,
   adjustable servings. Editing, planning and the original photo aren't there.

@@ -119,16 +119,4 @@ describe('Share', () => {
       expect(stopPublicLink).toHaveBeenCalledTimes(1);
     });
   });
-
-  it('still sends a private copy by email', async () => {
-    getPublicLink.mockResolvedValue({ token: null });
-    const sendRecipe = vi.fn(async () => {});
-    useStore.setState({ sendRecipe });
-    await openPublicLink();
-    await userEvent.click(screen.getByRole('button', { name: /Send privately by email/ }));
-    await userEvent.type(screen.getByLabelText(/email address/), 'friend@example.com');
-    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(sendRecipe).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1' }), 'friend@example.com');
-    expect(await screen.findByText(/Recipe sent to/)).toBeInTheDocument();
-  });
 });
