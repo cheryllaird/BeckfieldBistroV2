@@ -79,7 +79,7 @@ async function call(method: string, init: { query?: Record<string, string>; body
 }
 
 const publish = (body: Record<string, unknown> = {}) =>
-  call('POST', { body: { bistroId: 'b1', recipeId: 'r1', confirmRights: true, ...body } });
+  call('POST', { body: { bistroId: 'b1', recipeId: 'r1', create: true, ...body } });
 
 beforeEach(() => {
   store.clear();
@@ -109,10 +109,11 @@ describe('POST /api/public-recipe', () => {
     expect([...store.keys()].some((k) => k.startsWith('publicRecipes/'))).toBe(false);
   });
 
-  it('asks for the rights confirmation before the first publish', async () => {
-    const r = await publish({ confirmRights: undefined });
-    expect(r.status).toBe(400);
-    expect(r.body.code).toBe('confirm-rights');
+  it('looks up a link without publishing the recipe', async () => {
+    const r = await publish({ create: undefined });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ token: null });
+    expect([...store.keys()].some((k) => k.startsWith('publicRecipes/'))).toBe(false);
   });
 
   it('stores an allow-listed copy and returns the same link when shared again', async () => {
@@ -128,7 +129,7 @@ describe('POST /api/public-recipe', () => {
     expect(copy.coverImage).toBeUndefined(); // still the page photo, so dropped
     expect(copy.userId).toBeUndefined();
 
-    // Another member, without ticking the box again, gets the same link.
+    // Another member looking it up gets the same link.
     getUser.mockResolvedValue({ uid: 'u2', email: 'other@example.com', name: 'Other' });
     const again = await call('POST', { body: { bistroId: 'b1', recipeId: 'r1' } });
     expect(again.body).toEqual({ token });

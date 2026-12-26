@@ -4,16 +4,15 @@ import type { Recipe } from '../../types';
 import { useStore } from '../../store';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { publicLinkUrl } from '../../lib/publicRecipe';
-import { LEGAL } from '../../lib/legal';
 import { Button } from '../../components/ui/Button';
 import type { PublicLinkResult } from '../../lib/publicLinks';
 
 const stateOf = (r: PublicLinkResult): State =>
-  'token' in r ? { kind: 'link', url: publicLinkUrl(r.token) } : { kind: 'confirm' };
+  r.token ? { kind: 'link', url: publicLinkUrl(r.token) } : { kind: 'none' };
 
 type State =
   | { kind: 'checking' }
-  | { kind: 'confirm' }
+  | { kind: 'none' }
   | { kind: 'link'; url: string }
   | { kind: 'stopped' };
 
@@ -24,19 +23,17 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
   const { isOnline } = useOnlineStatus();
 
   const [state, setState] = useState<State>({ kind: 'checking' });
-  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
-
-  // Look up an existing link once online; with none yet, ask for the rights confirmation.
+  // Look up an existing link once online; with none yet, offer to create one.
   useEffect(() => {
     if (!isOnline || state.kind !== 'checking') return;
     let cancelled = false;
     getPublicLink(recipe.id, false)
       .then((r) => { if (!cancelled) setState(stateOf(r)); })
-      .catch((e: Error) => { if (!cancelled) { setError(e.message); setState({ kind: 'confirm' }); } });
+      .catch((e: Error) => { if (!cancelled) { setError(e.message); setState({ kind: 'none' }); } });
     return () => { cancelled = true; };
   }, [isOnline, state.kind, recipe.id, getPublicLink]);
 
@@ -55,7 +52,6 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
   const create = () => run(async () => setState(stateOf(await getPublicLink(recipe.id, true))));
   const stop = () => run(async () => {
     await stopPublicLink(recipe.id);
-    setAgreed(false);
     setState({ kind: 'stopped' });
   });
 
@@ -111,21 +107,9 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
         <p role="status" className="text-sm text-slate-700">Stopped sharing. The old link no longer works.</p>
       )}
       <p className="text-xs text-slate-500">
-        Make a link anyone can open, without an account. You can stop sharing it at any time.
+        Make a link anyone can open, without an account. It shows the source and cover image, not your name. A photo of the recipe page is left out. You can stop sharing it at any time.
       </p>
-      <label className="flex items-start gap-2 text-sm text-slate-700">
-        <input
-          type="checkbox"
-          checked={agreed}
-          onChange={(e) => setAgreed(e.target.checked)}
-          className="mt-1 accent-amber-500"
-        />
-        <span>
-          I have the right to share this recipe and its cover image publicly, for example it's my own or its source allows it.{' '}
-          <a href={LEGAL.termsUrl} target="_blank" rel="noreferrer" className="text-amber-700 underline">Terms</a>
-        </span>
-      </label>
-      <Button fullWidth onClick={create} disabled={!agreed || busy}>
+      <Button fullWidth onClick={create} disabled={busy}>
         <Link2 size={14} /> {busy ? 'Creating…' : 'Create link'}
       </Button>
       {error && <p className="text-xs text-red-500">{error}</p>}

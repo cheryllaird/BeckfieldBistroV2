@@ -28,16 +28,15 @@ beforeEach(() => {
 });
 
 describe('Share → Public link', () => {
-  it('asks for the rights confirmation before the first publish', async () => {
-    getPublicLink.mockImplementation(async (_id: string, confirm: boolean) =>
-      confirm ? { token: TOKEN } : { needsConfirmation: true });
+  it('publishes only when the user taps Create link', async () => {
+    getPublicLink.mockImplementation(async (_id: string, create: boolean) => ({ token: create ? TOKEN : null }));
     await openPublicLink();
 
     const create = await screen.findByRole('button', { name: /Create link/ });
     expect(getPublicLink).toHaveBeenCalledWith('r1', false);
-    expect(create).toBeDisabled();
+    expect(getPublicLink).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('checkbox', { name: /I have the right to share this recipe/ }));
     await userEvent.click(create);
 
     expect(getPublicLink).toHaveBeenLastCalledWith('r1', true);

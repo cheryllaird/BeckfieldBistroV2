@@ -193,7 +193,7 @@ interface Store extends AppState {
    * The recipe's public link (ADR 0028): the existing one, or a new one once
    * the user has confirmed they may share it.
    */
-  getPublicLink: (recipeId: string, confirmRights: boolean) => Promise<PublicLinkResult>;
+  getPublicLink: (recipeId: string, create: boolean) => Promise<PublicLinkResult>;
   stopPublicLink: (recipeId: string) => Promise<void>;
   acceptShare: (share: SharedRecipe) => Promise<string>;
   dismissShare: (shareId: string) => Promise<void>;
@@ -1028,10 +1028,10 @@ export const useStore = create<Store>()(
         set({ hasGeminiApiKey });
       },
 
-      getPublicLink: (recipeId, confirmRights) => {
+      getPublicLink: (recipeId, create) => {
         const scope = scopeOf(get());
         if (!scope) return Promise.reject(new Error('Not signed in'));
-        return requestPublicLink(scope, recipeId, confirmRights);
+        return requestPublicLink(scope, recipeId, create);
       },
 
       stopPublicLink: (recipeId) => {

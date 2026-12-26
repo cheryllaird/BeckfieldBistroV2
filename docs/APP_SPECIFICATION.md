@@ -507,8 +507,7 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 
 - **Share → Public link** on a recipe makes a link (`/r/<token>`) anyone can open without an
   account, sent with the phone's share sheet or copied. Sharing the same recipe again shows the
-  same link. Before the first link, the user ticks a box confirming they have the right to share
-  the recipe.
+  same link. The Terms, not a tick box, cover the right to share: making a link confirms it.
 - The page is read-only, marked "Shared from Beckfield Bistro", shows the recipe's source and
   link, and has a plain "Join Beckfield Bistro" link to `/`. It is a copy from when the link was
   made: never the sharer's name or email, or the original page photo. The cover image is shown, including

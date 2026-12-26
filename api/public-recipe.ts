@@ -20,8 +20,9 @@ import { createLogger, hashUid } from './_utils/log.js';
 // Public recipe links (ADR 0028).
 //
 //   GET    /api/public-recipe?token=<t>               no sign-in: the frozen copy, or 404
-//   POST   /api/public-recipe { bistroId, recipeId, confirmRights }
-//                                                     a member gets the recipe's link, made on first use
+//   POST   /api/public-recipe { bistroId, recipeId, create }
+//                                                     a member gets the recipe's link, or null;
+//                                                     `create: true` makes one if there is none
 //   DELETE /api/public-recipe?bistroId=<b>&recipeId=<r>  any member stops sharing it
 //
 // GET is the app's only handler that serves data without a signed-in user. It
@@ -109,12 +110,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Sharing the same recipe again returns the same link.
     if (!existing.empty) return res.status(200).json({ token: existing.docs[0].id });
 
-    if (params.confirmRights !== true) {
-      return res.status(400).json({
-        error: 'Confirm you have the right to share this recipe.',
-        code: 'confirm-rights',
-      });
-    }
+    // Looking up a link must never publish the recipe.
+    if (params.create !== true) return res.status(200).json({ token: null });
 
     const recipe = await recipeRef(db, bistroId, recipeId).get();
     if (!recipe.exists) {

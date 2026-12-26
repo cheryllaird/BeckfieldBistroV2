@@ -16,7 +16,7 @@ text and images from websites), and the Terms promised that shared content stays
 
 ## Decision
 
-- **Frozen copy.** `POST /api/public-recipe { bistroId, recipeId, confirmRights }` (signed in with a verified email, bistro
+- **Frozen copy.** `POST /api/public-recipe { bistroId, recipeId, create }` (signed in with a verified email, bistro
   member only) reads the recipe server-side and stores an allow-listed copy at
   `publicRecipes/{token}`: `{ fromUid, bistroId, recipeId, createdAt, recipe }`. The token is 192
   random bits (`publicRecipeRules.ts`). Edits after publishing don't change the copy.
@@ -33,8 +33,9 @@ text and images from websites), and the Terms promised that shared content stays
   The page loads it with `no-referrer` and hides it if it fails. A photo import's cover starts as
   page 1, so a stored cover on a recipe with `originalImage` is left out unless the recipe has
   `coverReplaced`, which the form sets when the user changes the cover. `source`/`sourceUrl` are kept and
-  shown. The user ticks a box confirming they have the right to share before the first publish;
-  the server refuses to create a link without `confirmRights: true`.
+  shown. By making a link the user confirms, under the Terms, that they have the right to share;
+  there is no tick box (the owner's choice in PR review, reversing #202's criterion). Opening the
+  panel only looks a link up: the server creates one only with `create: true`.
 - **Revocation.** `DELETE /api/public-recipe?bistroId=&recipeId=` lets any bistro member stop
   sharing. Deleting a recipe calls it when online, and GET also drops a copy whose source recipe
   no longer exists, so a delete made offline still ends the link. Account deletion removes links
@@ -72,7 +73,7 @@ text and images from websites), and the Terms promised that shared content stays
   refreshing a copy after edits.
 
 - A hotlinked cover means a visitor's browser contacts that site, which sees their IP address, and
-  the image disappears if the site moves or blocks it. The rights tick box and Terms cover the
+  the image disappears if the site moves or blocks it. The Terms cover the
   image. The server never fetches it.
 - Photo imports saved before `coverReplaced` existed publish without a stored cover until the user
   sets it again. Imports that predate `originalImage` can't be recognised and keep their cover.

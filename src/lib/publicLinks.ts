@@ -4,7 +4,7 @@ import { authedFetch } from './apiClient';
 // The signed-in side of public recipe links (ADR 0028): a bistro member makes
 // or stops a recipe's link through /api/public-recipe.
 
-export type PublicLinkResult = { token: string } | { needsConfirmation: true };
+export type PublicLinkResult = { token: string | null };
 
 async function call(method: 'POST' | 'DELETE', path: string, body?: unknown): Promise<Response> {
   if (!auth?.currentUser) throw new Error('Not signed in');
@@ -16,19 +16,17 @@ async function call(method: 'POST' | 'DELETE', path: string, body?: unknown): Pr
 }
 
 /**
- * The recipe's public link: the existing one, or a new one when the user has
- * confirmed they may share it. Without that confirmation and no link yet,
- * resolves to `needsConfirmation`.
+ * The recipe's public link. With none yet, `create` makes one; otherwise the
+ * token is null and nothing is published.
  */
 export async function requestPublicLink(
   bistroId: string,
   recipeId: string,
-  confirmRights: boolean,
+  create: boolean,
 ): Promise<PublicLinkResult> {
-  const res = await call('POST', '/api/public-recipe', { bistroId, recipeId, confirmRights });
-  const body = (await res.json().catch(() => ({}))) as { token?: string; error?: string; code?: string };
-  if (res.ok && body.token) return { token: body.token };
-  if (body.code === 'confirm-rights') return { needsConfirmation: true };
+  const res = await call('POST', '/api/public-recipe', { bistroId, recipeId, create });
+  const body = (await res.json().catch(() => ({}))) as { token?: string | null; error?: string };
+  if (res.ok && (body.token || (!create && body.token === null))) return { token: body.token };
   throw new Error(body.error ?? "That didn't go through. Try again.");
 }
 
