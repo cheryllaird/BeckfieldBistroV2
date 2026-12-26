@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 const getUser = vi.fn();
-vi.mock('./_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
+vi.mock('../_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
 
-import handler from './log-client-error';
-import { REPORT_LIMIT } from './_utils/clientErrorRules';
+import handler from '../log-client-error';
+import { REPORT_LIMIT } from '../_utils/clientErrorRules';
 
 const EMAIL = 'cook@example.com';
 let uidCounter = 0;

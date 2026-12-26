@@ -53,6 +53,9 @@ What changes for the user, in plain words.
 - Where it lives (key files), decisions already made, ADR or security paths if any.
 - Out of scope: …
 ```
+If it builds on another issue or PR, write `Blocked by #n` so `build-ready` can skip it until
+that is on `main`. If it "supersedes" an earlier plan, link that ADR, doc or issue; if there is
+none, say "no ADR to supersede; record the rejected option under Alternatives".
 For a bug, *Why* holds the symptom and *Notes* the cause with `file:line` and the fix
 direction.
 

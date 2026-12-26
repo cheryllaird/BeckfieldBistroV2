@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 const getUser = vi.fn();
-vi.mock('./_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
+vi.mock('../_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
 vi.mock('firebase-admin/firestore', () => ({
   getFirestore: () => ({
     collection: () => ({ doc: () => ({ collection: () => ({ doc: () => ({ set: vi.fn() }) }) }) }),
@@ -10,7 +10,7 @@ vi.mock('firebase-admin/firestore', () => ({
   FieldValue: { delete: () => 'DELETE' },
 }));
 
-import handler from './save-gemini-key';
+import handler from '../save-gemini-key';
 
 function makeRes() {
   const res = { status: vi.fn(), json: vi.fn() };

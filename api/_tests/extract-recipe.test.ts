@@ -7,8 +7,8 @@ const generateContent = vi.fn();
 const getGenerativeModel = vi.fn();
 const recognize = vi.fn();
 
-vi.mock('./_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
-vi.mock('./_utils/crypto.js', () => ({ decryptSecret: () => 'plain-key' }));
+vi.mock('../_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
+vi.mock('../_utils/crypto.js', () => ({ decryptSecret: () => 'plain-key' }));
 vi.mock('firebase-admin/firestore', () => ({
   getFirestore: () => ({
     collection: (name: string) => ({
@@ -28,21 +28,21 @@ vi.mock('@google/generative-ai', () => ({
     }
   },
 }));
-vi.mock('./_utils/ocr.js', () => ({
+vi.mock('../_utils/ocr.js', () => ({
   getOcrEngine: () => ({ recognize }),
   preprocessForOcr: async (b: Buffer) => b,
   assessOcrQuality: () => ({ ok: true, reason: 'ok' }),
 }));
 
 const safeFetchText = vi.fn();
-vi.mock('./_utils/safeFetch.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./_utils/safeFetch')>()),
+vi.mock('../_utils/safeFetch.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../_utils/safeFetch')>()),
   safeFetchText: (...args: unknown[]) => safeFetchText(...args),
 }));
 
-import handler, { OCR_RESERVE_MS, OCR_START_MIN_MS, PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS, TOO_MANY_PAGES_MESSAGE } from './extract-recipe';
-import { UnsafeUrlError } from './_utils/safeFetch';
-import { BAD_URL_MESSAGE, BLOCKED_SITE_MESSAGE } from './_utils/fetchErrors';
+import handler, { OCR_RESERVE_MS, OCR_START_MIN_MS, PRIMARY_CALL_TIMEOUT_MS, REQUEST_BUDGET_MS, TOO_MANY_PAGES_MESSAGE } from '../extract-recipe';
+import { UnsafeUrlError } from '../_utils/safeFetch';
+import { BAD_URL_MESSAGE, BLOCKED_SITE_MESSAGE } from '../_utils/fetchErrors';
 
 function makeRes() {
   const res = { status: vi.fn(), json: vi.fn() };

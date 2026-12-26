@@ -30,14 +30,14 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 ## Entries
 
 ### 2026-12-11: A failed recipe save left no trace; one SDK crash used the whole report budget
-- **Status:** open
+- **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/306
 - **Who:** agent (diagnosing "Recipe isn't saving" after #297/#298 deployed)
 - **Task:** finding why a recipe save failed with "Recipe not saved. Try again in a moment."
 - **Friction:** the save failure was only `console.error`ed, and the page's 10 error reports had already gone on one Firestore crash (every listener rejects at once). The logs therefore showed nothing after the import, so the cause had to be inferred and the user asked which message they saw. Fixed in #300 (one crash report per page; save failures reported). Still open: we can't tell from the logs whether the deploy-time crash happens in the unloading page or the new one.
 - **Suggested fix:** include a `pageUnloading` flag in SDK-crash reports so the deploy-reload theory can be confirmed or ruled out from the logs.
 
 ### 2026-12-11: "High demand" error hid our own budget bug; no per-page OCR timings to size a reserve
-- **Status:** open
+- **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/307
 - **Who:** agent (scope-issue → ship-feature, #296)
 - **Task:** diagnosing "photo ingest is experiencing high demand" and fixing it (#296)
 - **Friction:** every photo path that ran out of time answered 503 "high demand", so the user-facing symptom pointed at Gemini while the cause was our fallback using the whole budget (one failure was actually a RECITATION block). Only the 1-hour runtime logs showed this. Sizing the OCR reserve then had no data: OCR timings exist only as coarse `ocrCold`/`ocrWarm` counts and duration buckets, not per-page seconds, and `npm run eval:ocr` measures accuracy only.
@@ -50,14 +50,14 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Friction:** the preview state left `hasGeminiApiKey` false, so New recipe showed only Manual and the photo page list couldn't be seen without a code change; a Playwright script timed out waiting for the file input before the cause was found.
 - **Suggested fix:** done here: `previewState()` sets `hasGeminiApiKey: true` (picking and cropping work; reading a recipe still needs the real API).
 ### 2026-12-11: A new test file in api/ broke the Vercel deploy
-- **Status:** open
+- **Status:** fixed in this PR (tests moved to `api/_tests/`, rule in AGENTS.md; the CI function-count check is left out: `main` deploys fine with 9 handlers + 4 tests directly in `api/`, so the 12-function diagnosis is unconfirmed)
 - **Who:** agent (build-ready, #279)
 - **Task:** account-deletion test for recipe pages (PR #293)
 - **Friction:** `api/delete-account.test.ts` passed lint, typecheck, tests and build locally and in CI, but the Vercel preview failed. `main` already has exactly 12 `.ts` files directly in `api/` (8 handlers + 4 tests), and Vercel counts every one as a function, tests included, so a 13th went over the plan's function limit (my diagnosis by counting; the Vercel logs weren't reachable from the agent session). Nothing in AGENTS.md or CI warns about it; it took two failed deploys to spot. Moved the test to `api/_tests/` (underscore folders aren't deployed).
 - **Suggested fix:** move the existing `api/*.test.ts` files into `api/_tests/`, say in AGENTS.md "tests for `api/` go in `api/_tests/`; every file directly in `api/` is a deployed function", and add a CI step that fails when `api/*.ts` (excluding tests) exceeds the limit.
 
 ### 2026-12-09: Fake API key in a test fixture tripped the history secret scan
-- **Status:** open
+- **Status:** fixed in this PR (AGENTS.md rule; a `.gitleaks.toml` allowlist is left to a human)
 - **Who:** agent (build-ready, #280)
 - **Task:** scrubber tests for `api/_utils/log.ts` (PR #289)
 - **Friction:** a made-up `AIza…` string in `api/_utils/log.test.ts` matched gitleaks' `gcp-api-key` rule. The fixture is now built at runtime, but `secret-scan` runs `gitleaks git .` over the branch history, so the first commit keeps it red until a human allowlists it or the branch history changes. Agents may not add suppressions themselves.
@@ -71,7 +71,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** done here (null-safe helpers plus a regression test). Scoping agents could list handlers by `ls api/*.ts` rather than giving a count.
 
 ### 2026-12-08: Nightly build subagent can't run `security-reviewer` or Playwright
-- **Status:** open
+- **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/308
 - **Who:** agent (build-ready, nightly)
 - **Task:** building #277 (multi-photo import), which touches `api/extract-recipe.ts`
 - **Friction:** the build ran as a nested subagent with no tool to spawn subagents, so the
@@ -83,7 +83,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   each build subagent returns, and add `playwright` (or `@playwright/test`) as a devDependency
   with a `npm run preview:shot -- new-recipe` script that screenshots `/preview.html` at 390px.
 ### 2026-12-08: GitHub release downloads blocked in agent sessions, so tool versions can't be checksum-pinned
-- **Status:** open
+- **Status:** fixed in this PR (AGENTS.md "Agent environment" notes)
 - **Who:** agent (build-ready, #266)
 - **Task:** adding an `actionlint` step to CI and running it locally (#266)
 - **Friction:** the session proxy refuses `github.com/<owner>/<repo>/releases/download/...` (403), so the
@@ -97,7 +97,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   in a script file rather than inline.
 
 ### 2026-11-29: `src/lib/firebase.ts` has CRLF line endings, unlike the rest of `src/`
-- **Status:** open
+- **Status:** fixed in this PR
 - **Who:** agent (build-ready, #253)
 - **Task:** adding the dev-preview guard to Firebase init (#253)
 - **Friction:** a scripted two-line edit read the file with universal newlines and wrote it back
@@ -107,14 +107,14 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** one small PR that converts both files to LF and adds `* text=auto eol=lf` to
   `.gitattributes`, so a mismatch like this can't come back.
 ### 2026-12-07: build-ready branch name clashes with the cloud session's assigned branch
-- **Status:** open
+- **Status:** fixed in this PR
 - **Who:** agent (build-ready / ship-feature, cloud session)
 - **Task:** fixing #275 (photo import time budget)
 - **Friction:** `build-ready` says to branch `claude/<issue>-<slug>`, but the cloud session may push only to its assigned `ccr-…` branch. Had to pick one; used the session branch, so the PR's branch name doesn't follow the skill.
 - **Suggested fix:** in `build-ready` and `ship-feature`, say "use the session's assigned branch when one is given, otherwise `claude/<issue>-<slug>`".
 
 ### 2026-12-04: Unmerged nightly cleanup PRs narrow what the next run can safely touch
-- **Status:** open
+- **Status:** wontfix: obsolete since #282 stopped line-count splits; one `agent:nightly` PR is open now and `pr-sweep` keeps them mergeable
 - **Who:** agent (nightly-cleanup)
 - **Task:** nightly cleanup; split the OCR fallback parser out of `api/_utils/recipeParsers.ts`
 - **Friction:** five `agent:nightly` PRs were open (#265, #267-#270), and open feature PRs #251
@@ -127,7 +127,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   run (no PR) when three or more `agent:nightly` cleanup PRs are already open.
 
 ### 2026-12-03: Hook tests named `.test.ts` silently run without a DOM
-- **Status:** open
+- **Status:** fixed in this PR
 - **Who:** agent (nightly-cleanup)
 - **Task:** extracting `useDragReorder` from the shopping list page with `renderHook` tests
 - **Friction:** `vitest.config.ts` picks the environment by extension: `*.test.ts` runs in the
@@ -250,7 +250,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   and there was no status line to change.
 - **Suggested fix:** when `scope-issue` writes "supersedes X", link X (ADR, doc or issue), or say
   "no ADR to supersede; record the rejected option under Alternatives".
-- **Status:** open
+- **Status:** fixed in this PR
 
 ### 2026-11-05: Ready issues depend on unmerged work and ADR numbers collide
 - **Who:** agent (build-ready)
@@ -261,7 +261,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   the next ADR number (#215 uses 0017), so parallel PRs pick numbers by guesswork.
 - **Suggested fix:** list prerequisites as `Blocked by #n` and have build-ready skip issues whose
   blockers are still open; reserve ADR numbers in the PR title or pick `max(main, open PRs) + 1`.
-- **Status:** open
+- **Status:** fixed in this PR (`build-ready` already skips unmerged dependencies; `scope-issue` now writes `Blocked by #n`, `write-adr` counts open PRs' ADR numbers)
 
 ### 2026-11-01: Merging a meal into a manual item drops the manual amount
 - **Who:** agent (ship-feature)
