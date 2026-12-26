@@ -75,17 +75,14 @@ export function RecipeForm({ initial, knownSources, onSave, onCancel, isSaving, 
       }))
       .filter((s) => s.ingredients.length > 0);
     const flatIngredients = filledSections.flatMap((s) => s.ingredients);
-    const cover = coverImage.trim();
-    const coverChanged = cover !== (initial.coverImage ?? '').trim();
     onSave({
       title: title.trim(),
       source: source.trim() || 'Unknown',
       servings,
       prepTime: prepTime.trim(),
       totalTime: totalTime.trim(),
-      coverImage: cover || undefined,
+      coverImage: coverImage.trim() || undefined,
       originalImage: initial.originalImage,
-      coverReplaced: (cover && (coverChanged || initial.coverReplaced)) ? true : undefined,
       sourceUrl: normaliseUrl(sourceUrl) || undefined,
       ingredientSections: filledSections,
       ingredients: flatIngredients,

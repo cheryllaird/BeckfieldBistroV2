@@ -31,6 +31,8 @@ function asPublicRecipe(v: unknown): PublicRecipe | null {
     source: typeof r.source === 'string' ? r.source : '',
     sourceUrl: typeof r.sourceUrl === 'string' && /^https?:\/\//i.test(r.sourceUrl) ? r.sourceUrl : undefined,
     coverImage: typeof r.coverImage === 'string' && /^(https?:\/\/|data:image\/)/i.test(r.coverImage) ? r.coverImage : undefined,
+    originalImage: typeof r.originalImage === 'string' && r.originalImage.startsWith('data:image/') ? r.originalImage : undefined,
+    pageCount: Number.isInteger(r.pageCount) && r.pageCount! > 1 && r.pageCount! < 10 ? r.pageCount : undefined,
     servings: typeof r.servings === 'number' ? r.servings : 0,
     prepTime: typeof r.prepTime === 'string' ? r.prepTime : '',
     totalTime: typeof r.totalTime === 'string' ? r.totalTime : '',
@@ -55,3 +57,20 @@ export async function fetchPublicRecipe(token: string): Promise<PublicRecipeResu
   const recipe = asPublicRecipe(body?.recipe);
   return recipe ? { status: 'ok', recipe } : { status: 'error' };
 }
+
+/** One page of the original photo: null when there isn't one, undefined when it couldn't be fetched. */
+async function fetchPublicPage(token: string, n: number): Promise<string | null | undefined> {
+  try {
+    const res = await fetch(`/api/public-recipe?token=${encodeURIComponent(token)}&page=${n}`);
+    if (res.status === 404) return null;
+    if (!res.ok) return undefined;
+    const { page } = (await res.json()) as { page?: unknown };
+    return typeof page === 'string' && page.startsWith('data:image/') ? page : null;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Pages 2..pageCount of a shared recipe's original photo, in order. Never throws. */
+export const fetchPublicPages = (token: string, pageCount = 1): Promise<(string | null | undefined)[]> =>
+  Promise.all(Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => fetchPublicPage(token, i + 2)));

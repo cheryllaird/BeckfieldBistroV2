@@ -4,15 +4,20 @@
 // allow-list twice: once when it is stored, and again when it is served.
 
 import { randomBytes } from 'node:crypto';
-import { sanitizeRecipe, type Ingredient, type ShareRecipe } from './shareRules.js';
+import { MAX_PAGES } from './photoInput.js';
+import { IMAGE_DATA_URL, sanitizeRecipe, type Ingredient } from './shareRules.js';
 
-/** What anyone with the link sees. Never the sharer's name, email or uid, nor the original photo. */
+/** What anyone with the link sees. Never the sharer's name, email or uid. */
 export interface PublicRecipe {
   title: string;
   source: string;
   sourceUrl?: string;
-  /** A stored image or a link to one on another site, never the photo of the recipe page. */
+  /** A stored image or a link to one on another site. */
   coverImage?: string;
+  /** Page 1 of the photo the recipe was read from. */
+  originalImage?: string;
+  /** Pages in that photo import, when more than one; pages 2..N are served one at a time. */
+  pageCount?: number;
   servings: number;
   prepTime: string;
   totalTime: string;
@@ -48,15 +53,6 @@ export const isPublicToken = (value: unknown): value is string =>
 export const isDocId = (value: unknown): value is string =>
   typeof value === 'string' && ID_RE.test(value);
 
-/**
- * A photo import's cover starts as the photo of page 1, which must not be
- * published. It is safe once the user has replaced it; a link to another site
- * can only be a replacement. Imports saved before `coverReplaced` existed can't
- * be told apart, so their stored cover is left out.
- */
-const coverIsPagePhoto = (r: ShareRecipe): boolean =>
-  !!r.originalImage && !r.coverReplaced && !!r.coverImage?.startsWith('data:');
-
 /** Builds the public copy, keeping only allow-listed fields. Throws `Invalid` on bad input. */
 export function buildPublicRecipe(stored: unknown): PublicRecipe {
   const r = sanitizeRecipe(stored);
@@ -71,7 +67,12 @@ export function buildPublicRecipe(stored: unknown): PublicRecipe {
   };
   if (r.ingredientSections) out.ingredientSections = r.ingredientSections;
   if (r.sourceUrl) out.sourceUrl = r.sourceUrl;
-  if (r.coverImage && !coverIsPagePhoto(r)) out.coverImage = r.coverImage;
+  if (r.coverImage) out.coverImage = r.coverImage;
+  if (r.originalImage && IMAGE_DATA_URL.test(r.originalImage)) {
+    out.originalImage = r.originalImage;
+    const pages = Math.min(MAX_PAGES, Math.floor(Number((stored as { pageCount?: unknown }).pageCount)));
+    if (pages > 1) out.pageCount = pages;
+  }
   return out;
 }
 
@@ -83,6 +84,19 @@ export function publicView(doc: unknown): PublicRecipe | null {
   } catch {
     return null;
   }
+}
+
+/** The page number asked for, if it is one of the copy's pages 2..N; page 1 is `originalImage`. */
+export function publicPageNumber(value: unknown, recipe: PublicRecipe): number | null {
+  if (typeof value !== 'string' || !/^\d$/.test(value)) return null;
+  const n = Number(value);
+  return n >= 2 && n <= (recipe.pageCount ?? 1) ? n : null;
+}
+
+/** A stored page's image, or null when it isn't one. */
+export function publicPageImage(doc: unknown): string | null {
+  const dataUrl = (doc as { dataUrl?: unknown } | undefined)?.dataUrl;
+  return typeof dataUrl === 'string' && IMAGE_DATA_URL.test(dataUrl) ? dataUrl : null;
 }
 
 /** The caller key for the GET rate limit: the client's IP as Vercel reports it. */

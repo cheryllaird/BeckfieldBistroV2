@@ -29,7 +29,7 @@ We do not use your data for advertising, sell it, or use it to train AI models.
 | Vercel Inc. | Hosts the app and runs its server functions, as our processor | United States and other regions |
 | Google (Gemini API) | Reads recipe photos and pages when you extract a recipe. This uses your own API key, under your own agreement with Google | United States and other regions |
 | People you share with, and members of your bistro | See the recipes and data you share with them | Wherever they are |
-| Anyone with a public link you made | Sees a copy of that one recipe, its cover image and its source, never your name, email address or account ID | Wherever they are |
+| Anyone with a public link you made | Sees a copy of that one recipe, its source and all its photos, including photos of the original recipe pages, never your name, email address or account ID | Wherever they are |
 
 Some recipes show a cover image from the website they came from. When you open one, in the app or by public link, your device loads the image from that website, which then receives your IP address and device information.
 

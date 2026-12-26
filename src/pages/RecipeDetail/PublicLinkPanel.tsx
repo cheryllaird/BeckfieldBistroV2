@@ -136,7 +136,7 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
         <p role="status" className="text-sm text-slate-700">Stopped sharing. The old link no longer works.</p>
       )}
       <p className="text-xs text-slate-500">
-        Anyone with the link can see the recipe, and save it if they have an account. It shows the source and cover image, not your name or a photo of the recipe page. You can stop sharing at any time.
+        Anyone with the link can see the recipe, and save it if they have an account. It includes the source and all its photos, including any original recipe pages, but not your name. You can stop sharing at any time.
       </p>
       <Button fullWidth onClick={create} disabled={busy}>
         {canShare ? <Share2 size={14} /> : <Link2 size={14} />} {busy ? 'Creating…' : canShare ? 'Share link' : 'Create link'}

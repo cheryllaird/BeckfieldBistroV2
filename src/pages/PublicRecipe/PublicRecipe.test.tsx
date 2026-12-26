@@ -67,7 +67,7 @@ describe('public recipe page', () => {
     expect(screen.getByText('5')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'method' }));
     expect(screen.getByText('Simmer with the potatoes.')).toBeInTheDocument();
-    // Nothing that needs an account or shows the original page.
+    // Nothing that needs an account.
     expect(screen.queryByRole('button', { name: /More options|Plan this meal/ })).not.toBeInTheDocument();
     expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
   });
@@ -98,6 +98,20 @@ describe('public recipe page', () => {
     expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
     fireEvent.error(img);
     expect(document.querySelector('article img')).toBeNull();
+  });
+
+  it('opens every page of the original photo, fetching later pages only then', async () => {
+    respond(200, { recipe: { ...recipe, originalImage: 'data:image/png;base64,p1', pageCount: 2 } });
+    open();
+    const view = await screen.findByRole('button', { name: 'View original image' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    respond(200, { page: 'data:image/png;base64,p2' });
+    await userEvent.click(view);
+    expect(vi.mocked(fetch).mock.lastCall![0]).toBe(`/api/public-recipe?token=${TOKEN}&page=2`);
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByRole('img', { name: 'Original image, page 2 of 2' })).toHaveAttribute('src', 'data:image/png;base64,p2');
   });
 
   it('remembers the recipe and opens the app when a visitor saves it', async () => {

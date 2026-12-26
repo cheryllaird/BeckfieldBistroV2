@@ -12,6 +12,8 @@ import {
   isDocId,
   isPublicToken,
   newPublicToken,
+  publicPageImage,
+  publicPageNumber,
   publicView,
   type PublicRecipeDoc,
 } from './_utils/publicRecipeRules.js';
@@ -20,6 +22,7 @@ import { createLogger, hashUid } from './_utils/log.js';
 // Public recipe links (ADR 0028).
 //
 //   GET    /api/public-recipe?token=<t>               no sign-in: the frozen copy, or 404
+//   GET    /api/public-recipe?token=<t>&page=<n>      no sign-in: photo page 2..N, or 404
 //   POST   /api/public-recipe { bistroId, recipeId, create }
 //                                                     a member gets the recipe's link, or null;
 //                                                     `create: true` makes one if there is none, and
@@ -67,7 +70,15 @@ async function getPublic(req: VercelRequest, res: VercelResponse, log: ReturnTyp
     }
     const recipe = publicView(data);
     if (!recipe) return res.status(404).json(NOT_FOUND);
-    return res.status(200).json({ recipe });
+    if (req.query.page === undefined) return res.status(200).json({ recipe });
+
+    // Later pages are read from the recipe rather than copied: they never change
+    // after import, and go when the recipe does. Only pages the copy counts.
+    const n = publicPageNumber(req.query.page, recipe);
+    if (!n) return res.status(404).json(NOT_FOUND);
+    const pageDoc = await recipeRef(db, data.bistroId, data.recipeId).collection('pages').doc(String(n)).get();
+    const page = publicPageImage(pageDoc.data());
+    return page ? res.status(200).json({ page }) : res.status(404).json(NOT_FOUND);
   } catch (err) {
     log.error('GET failed', err);
     return res.status(500).json({ error: "Couldn't load this recipe. Try again later." });

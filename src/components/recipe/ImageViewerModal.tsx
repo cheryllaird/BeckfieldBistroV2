@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X, ExternalLink, ImageOff, ChevronLeft, ChevronRight, Loader2, WifiOff } from 'lucide-react';
-import { ModalPortal } from '../../components/ui/ModalPortal';
+import { ModalPortal } from '../ui/ModalPortal';
 
 /** A page's image: a URL, `undefined` while it loads, or `null` when it can't be had (offline). */
 export type ViewerPage = string | null | undefined;

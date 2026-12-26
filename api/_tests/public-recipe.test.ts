@@ -129,8 +129,8 @@ describe('POST /api/public-recipe', () => {
     const doc = store.get(`publicRecipes/${token}`)!;
     expect(doc).toMatchObject({ fromUid: 'u1', bistroId: 'b1', recipeId: 'r1' });
     const copy = doc.recipe as Record<string, unknown>;
-    expect(copy.originalImage).toBeUndefined();
-    expect(copy.coverImage).toBeUndefined(); // still the page photo, so dropped
+    expect(copy.originalImage).toBe(recipe.originalImage);
+    expect(copy.coverImage).toBe(recipe.coverImage);
     expect(copy.userId).toBeUndefined();
 
     // Another member looking it up gets the same link.
@@ -171,9 +171,24 @@ describe('GET /api/public-recipe', () => {
     expect(getUser).not.toHaveBeenCalled();
     expect(r.status).toBe(200);
     expect(r.body.recipe).toMatchObject({ title: 'Soup', source: 'BBC', sourceUrl: 'https://www.bbc.co.uk/food/soup' });
-    expect(JSON.stringify(r.body)).not.toMatch(/u1|cook@example|Cook|originalImage|b1/);
+    expect(JSON.stringify(r.body)).not.toMatch(/u1|cook@example|Cook|b1/);
     expect(r.headers).toContainEqual(['X-Robots-Tag', 'noindex, nofollow']);
     expect(r.headers).toContainEqual(['Cache-Control', 'no-store']);
+  });
+
+  it("serves a photo import's later pages, but nothing the copy doesn't count", async () => {
+    store.set('bistros/b1/recipes/r1', { ...recipe, pageCount: 2 });
+    store.set('bistros/b1/recipes/r1/pages/2', { n: 2, dataUrl: 'data:image/jpeg;base64,AAAA' });
+    store.set('bistros/b1/recipes/r1/pages/3', { n: 3, dataUrl: 'data:image/jpeg;base64,BBBB' });
+    const { body: { token } } = await publish();
+    const page = (n: string, t = token) => call('GET', { query: { token: t, page: n } });
+
+    expect(await page('2')).toMatchObject({ status: 200, body: { page: 'data:image/jpeg;base64,AAAA' } });
+    for (const r of [await page('3'), await page('1'), await page('x'), await page('2', 'A'.repeat(32))]) {
+      expect(r).toMatchObject({ status: 404, body: { error: 'Not found' } });
+    }
+    await call('DELETE', { query: { bistroId: 'b1', recipeId: 'r1' } });
+    expect((await page('2')).status).toBe(404);
   });
 
   it('answers unknown, malformed and stopped links with the same 404', async () => {

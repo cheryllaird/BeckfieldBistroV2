@@ -27,7 +27,6 @@ export interface ShareRecipe {
   sourceUrl?: string;
   coverImage?: string;
   originalImage?: string;
-  coverReplaced?: boolean;
   servings: number;
   prepTime: string;
   totalTime: string;
@@ -136,7 +135,6 @@ export function sanitizeRecipe(v: unknown): ShareRecipe {
   if (sourceUrl) out.sourceUrl = sourceUrl;
   if (coverImage) out.coverImage = coverImage;
   if (originalImage) out.originalImage = originalImage;
-  if (r.coverReplaced === true) out.coverReplaced = true;
   return out;
 }
 

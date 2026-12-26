@@ -10,10 +10,11 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { FloatingActions, FloatingPill } from '../../components/ui/FloatingActions';
 import type { PublicRecipe } from '../../types';
+import { OriginalPhotosButton } from './OriginalPhotosButton';
 
 // /r/<token>: a recipe someone shared by public link (ADR 0028). Rendered
 // before any sign-in gate (see App.tsx) and must never call Firebase or the
-// store: the only request is the plain GET in lib/publicRecipe. The recipe looks
+// store: the only requests are the plain GETs in lib/publicRecipe. The recipe looks
 // as it does in the app, built from the same components.
 
 function useNoIndex(title: string) {
@@ -68,7 +69,11 @@ function RecipeView({ recipe, token }: { recipe: PublicRecipe; token: string }) 
 
   return (
     <article className="flex-1 flex flex-col">
-      <RecipeCover recipe={recipe} noReferrer />
+      <RecipeCover recipe={recipe} noReferrer>
+        {recipe.originalImage && (
+          <OriginalPhotosButton token={token} firstPage={recipe.originalImage} pageCount={recipe.pageCount ?? 1} />
+        )}
+      </RecipeCover>
       <RecipeTabs recipe={recipe} servings={servings} setServings={setServings} />
       {!member && (
         <p className="mt-8 rounded-2xl bg-white border border-slate-100 shadow-sm p-5 text-sm text-slate-600 text-center">

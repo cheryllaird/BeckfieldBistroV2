@@ -141,7 +141,7 @@ and a second, leaner copy is kept as the recipe's **original photo** — so the 
 viewable even after the cover is swapped for a picture of the finished dish. Every
 other page of a multi-page import is kept too, in the same leaner form, and saved
 alongside the recipe (not inside it, so the recipe stays small; ADR 0026). Recipes
-shared with someone keep page 1 only.
+sent by email keep page 1 only; a shared link keeps every page (§9.1).
 
 In the recipe form the cover can be set or replaced the same ways a recipe is captured:
 **Take photo** or **Gallery** (either is cropped, then resized), or **URL** to paste an
@@ -511,15 +511,16 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
   email option here; sending by email is for several recipes at once, from the library (above). Sharing the same recipe again keeps the same link and updates it with the latest
   changes. The Terms, not a tick box, cover the right to share: making a link confirms it.
 - The page shows the recipe as the app does: title over the cover, Ingredients and Method tabs,
-  adjustable servings. Editing, planning and the original photo aren't there.
+  adjustable servings. **View original image** opens every
+  page of a photo import. Editing and planning aren't there.
 - Its button is **Save this recipe**, or **Add to my bistro** on a device that is signed in.
   Signed-out visitors join or sign in first, then the recipe is added automatically to the bistro
   that opens, and shown. If it's already there, the app opens it instead. An unfinished sign-in is
   forgotten after a day.
 - The page is read-only, marked "Shared from Beckfield Bistro", and shows the recipe's source and
-  link. It is a copy from when the link was last shared: never the sharer's name or email, or the original page photo. The cover image is shown, including
-  one from another website, unless it is still the page photo of a photo import. Photo imports saved
-  before this was tracked show no stored cover until the user sets it again. Search engines are asked not to index it.
+  link. It is a copy from when the link was last shared: all its
+  photos (cover, including one from another website, and original pages), never the sharer's name
+  or email. A saved copy keeps all the photos too. Search engines are asked not to index it.
 - Any bistro member can **Stop sharing**. The link also stops working when the recipe or the
   sharer's account is deleted; a stopped link looks exactly like one that never existed.
 - Offline, the option shows "You're offline" and sends nothing. Links don't expire.

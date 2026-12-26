@@ -198,8 +198,8 @@ interface Store extends AppState {
    */
   getPublicLink: (recipeId: string, create: boolean) => Promise<PublicLinkResult>;
   stopPublicLink: (recipeId: string) => Promise<void>;
-  /** Copies a recipe from a public link into the open bistro, unless it's already there. */
-  savePublicRecipe: (recipe: PublicRecipe) => Promise<{ id: string; bistro: string; alreadyThere: boolean }>;
+  /** Copies a recipe from a public link, and its photo pages 2..N, into the open bistro, unless it's already there. */
+  savePublicRecipe: (recipe: PublicRecipe, extraPages?: string[]) => Promise<{ id: string; bistro: string; alreadyThere: boolean }>;
   acceptShare: (share: SharedRecipe) => Promise<string>;
   dismissShare: (shareId: string) => Promise<void>;
   acceptAllShares: () => Promise<void>;
@@ -1045,7 +1045,7 @@ export const useStore = create<Store>()(
         return revokePublicLink(scope, recipeId);
       },
 
-      savePublicRecipe: async (recipe) => {
+      savePublicRecipe: async (recipe, extraPages) => {
         const scope = scopeOf(get());
         if (!scope) throw new Error('Not signed in');
         const bistro = get().bistros[scope]?.name ?? 'your bistro';
@@ -1057,7 +1057,7 @@ export const useStore = create<Store>()(
         const id = generateId();
         const now = new Date().toISOString();
         try {
-          await get().addRecipe({ ...recipe, id, createdAt: now, updatedAt: now });
+          await get().addRecipe({ ...recipe, id, createdAt: now, updatedAt: now }, extraPages);
         } catch (err) {
           // Queued offline, or kept on this device until the app restarts (ADR 0027): it will save.
           const willSave =
@@ -1081,7 +1081,6 @@ export const useStore = create<Store>()(
             sourceUrl: recipe.sourceUrl,
             coverImage: recipe.coverImage,
             originalImage: recipe.originalImage,
-            coverReplaced: recipe.coverReplaced,
             servings: recipe.servings,
             prepTime: recipe.prepTime,
             totalTime: recipe.totalTime,

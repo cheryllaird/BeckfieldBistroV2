@@ -28,12 +28,13 @@ text and images from websites), and the Terms promised that shared content stays
   `Cache-Control: no-store`, and a best-effort per-instance rate limit keyed by a hash of the
   caller's IP (the `/api/track` limiter). Unknown, malformed, revoked and orphaned tokens all get
   the same `404 { error: 'Not found' }`. No other handler may drop `getUser`.
-- **Images and attribution.** The copy never holds `originalImage` (the photo of the page) or the
-  sharer's name, email or uid in anything served. The cover is kept, whether stored as a data URL
-  or hotlinked from another site (the owner's choice in PR review, reversing #202's criterion).
-  The page loads it with `no-referrer` and hides it if it fails. A photo import's cover starts as
-  page 1, so a stored cover on a recipe with `originalImage` is left out unless the recipe has
-  `coverReplaced`, which the form sets when the user changes the cover. `source`/`sourceUrl` are kept and
+- **Images and attribution.** The link carries all the recipe's photos (the owner's choice in PR
+  review, reversing #202's criteria): the cover, whether stored as a data URL or hotlinked from
+  another site, and the original page photos. Page 1 (`originalImage`) is in the copy; pages 2..N
+  (ADR 0026) are served by `GET ?token=&page=n`, read from the recipe's own `pages` docs, so there
+  is no second copy to delete. Only pages up to the copy's `pageCount` are served, and only image
+  data URLs. Never served: the sharer's name, email or uid. The page loads a hotlinked cover with
+  `no-referrer` and hides it if it fails. `source`/`sourceUrl` are kept and
   shown. By making a link the user confirms, under the Terms, that they have the right to share;
   there is no tick box (the owner's choice in PR review, reversing #202's criterion). Opening the
   panel only looks a link up: the server creates one only with `create: true`.
@@ -90,8 +91,9 @@ text and images from websites), and the Terms promised that shared content stays
   user may have to sign in there; the recipe then syncs to the app.
 - A recipe already in the bistro (same title and method) is opened rather than added again. On a
   device whose library hasn't loaded yet, a duplicate is possible.
-- Photo imports saved before `coverReplaced` existed publish without a stored cover until the user
-  sets it again. Imports that predate `originalImage` can't be recognised and keep their cover.
+- Photos of cookbook pages can be seen by anyone with the link. This is the highest copyright risk
+  of the feature: the sharer confirms under the Terms that they may share the photos, and any
+  member can stop the link. Nothing removes copies already saved.
 
 ## Alternatives considered
 

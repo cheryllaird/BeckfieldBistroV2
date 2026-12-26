@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { scopeOf, useStore } from '../store';
 import { needsTermsAcceptance } from '../lib/legal';
 import { clearPendingSave, getPendingSave } from '../lib/pendingSave';
-import { fetchPublicRecipe } from '../lib/publicRecipe';
+import { fetchPublicPages, fetchPublicRecipe } from '../lib/publicRecipe';
 import { Button } from './ui/Button';
 
 type State =
@@ -47,12 +47,22 @@ export function PendingRecipeSave() {
         setState({ kind: 'retry' });
         return;
       }
-      clearPendingSave();
       if (result.status === 'not-found') {
+        clearPendingSave();
         setState({ kind: 'gone' });
         return;
       }
-      const { id, bistro, alreadyThere } = await savePublicRecipe(result.recipe);
+      const pages = await fetchPublicPages(token, result.recipe.pageCount);
+      // A page that failed to load can be had by trying again; one that isn't there can't.
+      if (pages.includes(undefined)) {
+        setState({ kind: 'retry' });
+        return;
+      }
+      clearPendingSave();
+      const { id, bistro, alreadyThere } = await savePublicRecipe(
+        result.recipe,
+        pages.filter((p) => typeof p === 'string'),
+      );
       setState({ kind: 'saved', title: result.recipe.title, bistro, alreadyThere });
       navigate(`/recipes/${id}`);
     } catch {

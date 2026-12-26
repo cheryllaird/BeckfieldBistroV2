@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { FloatingActions, FloatingPill } from '../../components/ui/FloatingActions';
 import { PlanDateModal } from './PlanDateModal';
 import { ShareModal } from './ShareModal';
-import { ImageViewerModal, type ViewerPage } from './ImageViewerModal';
+import { ImageViewerModal, type ViewerPage } from '../../components/recipe/ImageViewerModal';
 import { RecipeTabs } from '../../components/recipe/RecipeTabs';
 import { RecipeHero } from './RecipeHero';
 

@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEGAL } from '../lib/legal';
 import { getPendingSave, setPendingSave } from '../lib/pendingSave';
-import { fetchPublicRecipe } from '../lib/publicRecipe';
+import { fetchPublicPages, fetchPublicRecipe } from '../lib/publicRecipe';
 import { useStore } from '../store';
 import type { Bistro } from '../types';
 import { PendingRecipeSave } from './PendingRecipeSave';
@@ -41,6 +41,7 @@ beforeEach(() => {
     bistros: { u1: bistro('u1', "Cook's Bistro") },
   });
   vi.mocked(fetchPublicRecipe).mockResolvedValue({ status: 'ok', recipe });
+  vi.mocked(fetchPublicPages).mockResolvedValue([]);
 });
 
 describe('PendingRecipeSave', () => {
@@ -77,6 +78,19 @@ describe('PendingRecipeSave', () => {
     open();
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/was added to/)).toBeInTheDocument();
+  });
+
+  it('keeps every original page photo, and waits for them all', async () => {
+    setPendingSave('tok');
+    const photo = { ...recipe, originalImage: 'data:image/png;base64,p1', pageCount: 3 };
+    vi.mocked(fetchPublicRecipe).mockResolvedValue({ status: 'ok', recipe: photo });
+    vi.mocked(fetchPublicPages).mockResolvedValueOnce(['p2', undefined]).mockResolvedValueOnce(['p2', 'p3']);
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await screen.findByText(/was added to/);
+    const { recipes, recipePages } = useStore.getState();
+    expect(recipes[0]).toMatchObject({ originalImage: photo.originalImage, pageCount: 3 });
+    expect(recipePages[recipes[0].id]).toEqual(['p2', 'p3']);
   });
 
   it('says so when the link has been stopped, and forgets it', async () => {
