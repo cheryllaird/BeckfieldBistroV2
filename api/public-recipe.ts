@@ -22,7 +22,8 @@ import { createLogger, hashUid } from './_utils/log.js';
 //   GET    /api/public-recipe?token=<t>               no sign-in: the frozen copy, or 404
 //   POST   /api/public-recipe { bistroId, recipeId, create }
 //                                                     a member gets the recipe's link, or null;
-//                                                     `create: true` makes one if there is none
+//                                                     `create: true` makes one if there is none, and
+//                                                     brings its copy up to date with the recipe
 //   DELETE /api/public-recipe?bistroId=<b>&recipeId=<r>  any member stops sharing it
 //
 // GET is the app's only handler that serves data without a signed-in user. It
@@ -107,15 +108,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ ok: true });
     }
 
-    // Sharing the same recipe again returns the same link.
-    if (!existing.empty) return res.status(200).json({ token: existing.docs[0].id });
-
-    // Looking up a link must never publish the recipe.
-    if (params.create !== true) return res.status(200).json({ token: null });
+    // Looking up a link must never publish the recipe, nor edits made since.
+    if (params.create !== true) return res.status(200).json({ token: existing.docs[0]?.id ?? null });
 
     const recipe = await recipeRef(db, bistroId, recipeId).get();
     if (!recipe.exists) {
       return res.status(404).json({ error: "This recipe hasn't synced yet. Try again in a moment." });
+    }
+
+    const copy = buildPublicRecipe(recipe.data());
+
+    // Sharing the same recipe again keeps its link and brings the copy up to date.
+    if (!existing.empty) {
+      await Promise.all(existing.docs.map((d) => d.ref.update({ recipe: copy })));
+      return res.status(200).json({ token: existing.docs[0].id });
     }
 
     const now = new Date();
@@ -128,7 +134,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       bistroId,
       recipeId,
       createdAt: now.toISOString(),
-      recipe: buildPublicRecipe(recipe.data()),
+      recipe: copy,
     };
     const token = newPublicToken();
     await links(db).doc(token).create(doc);

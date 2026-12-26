@@ -505,12 +505,18 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 
 ### 9.1 Public links
 
-- **Share → Public link** on a recipe makes a link (`/r/<token>`) anyone can open without an
-  account, sent with the phone's share sheet or copied. Sharing the same recipe again shows the
-  same link. The Terms, not a tick box, cover the right to share: making a link confirms it.
-- The page is read-only, marked "Shared from Beckfield Bistro", shows the recipe's source and
-  link, and has a plain "Join Beckfield Bistro" link to `/`. It is a copy from when the link was
-  made: never the sharer's name or email, or the original page photo. The cover image is shown, including
+- **Share** on a recipe leads with one link (`/r/<token>`) for everyone, with or without an
+  account, sent with the phone's share sheet or copied. **Send privately by email** sits
+  underneath. Sharing the same recipe again keeps the same link and updates it with the latest
+  changes. The Terms, not a tick box, cover the right to share: making a link confirms it.
+- The page shows the recipe as the app does: title over the cover, Ingredients and Method tabs,
+  adjustable servings. Editing, planning and the original photo aren't there.
+- Its button is **Save this recipe**, or **Add to my bistro** on a device that is signed in.
+  Signed-out visitors join or sign in first, then the recipe is added automatically to the bistro
+  that opens, and shown. If it's already there, the app opens it instead. An unfinished sign-in is
+  forgotten after a day.
+- The page is read-only, marked "Shared from Beckfield Bistro", and shows the recipe's source and
+  link. It is a copy from when the link was last shared: never the sharer's name or email, or the original page photo. The cover image is shown, including
   one from another website, unless it is still the page photo of a photo import. Photo imports saved
   before this was tracked show no stored cover until the user sets it again. Search engines are asked not to index it.
 - Any bistro member can **Stop sharing**. The link also stops working when the recipe or the

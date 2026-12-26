@@ -70,6 +70,8 @@ import { categoryKey, defaultCategory, defaultShelf } from '../lib/ingredients';
 import { clearUnsentWrites } from '../lib/unsentWrites';
 import { reportError } from '../lib/errorReporting';
 import { safePageCount } from '../lib/recipePages';
+import { RecipeSaveRefusedError } from '../lib/recipeSaveErrors';
+import { generateId } from '../lib/utils';
 import { requestPublicLink, revokePublicLink, type PublicLinkResult } from '../lib/publicLinks';
 import {
   byUpdatedAt,
@@ -86,6 +88,7 @@ import type {
   PantryItem,
   AppState,
   SharedRecipe,
+  PublicRecipe,
   BistroInvite,
   CategoryChange,
   PantryShelf,
@@ -190,11 +193,13 @@ interface Store extends AppState {
   // Sharing actions
   sendRecipe: (recipe: Recipe, toEmail: string) => Promise<void>;
   /**
-   * The recipe's public link (ADR 0028): the existing one, or a new one once
-   * the user has confirmed they may share it.
+   * The recipe's public link (ADR 0028), or a null token when it has none.
+   * `create` makes the link if needed and refreshes its copy of the recipe.
    */
   getPublicLink: (recipeId: string, create: boolean) => Promise<PublicLinkResult>;
   stopPublicLink: (recipeId: string) => Promise<void>;
+  /** Copies a recipe from a public link into the open bistro, unless it's already there. */
+  savePublicRecipe: (recipe: PublicRecipe) => Promise<{ id: string; bistro: string; alreadyThere: boolean }>;
   acceptShare: (share: SharedRecipe) => Promise<string>;
   dismissShare: (shareId: string) => Promise<void>;
   acceptAllShares: () => Promise<void>;
@@ -1038,6 +1043,28 @@ export const useStore = create<Store>()(
         const scope = scopeOf(get());
         if (!scope) return Promise.reject(new Error('Not signed in'));
         return revokePublicLink(scope, recipeId);
+      },
+
+      savePublicRecipe: async (recipe) => {
+        const scope = scopeOf(get());
+        if (!scope) throw new Error('Not signed in');
+        const bistro = get().bistros[scope]?.name ?? 'your bistro';
+        // The sharer's own members, or someone saving the same link twice.
+        const steps = JSON.stringify(recipe.steps);
+        const existing = get().recipes.find((r) => r.title === recipe.title && JSON.stringify(r.steps) === steps);
+        if (existing) return { id: existing.id, bistro, alreadyThere: true };
+
+        const id = generateId();
+        const now = new Date().toISOString();
+        try {
+          await get().addRecipe({ ...recipe, id, createdAt: now, updatedAt: now });
+        } catch (err) {
+          // Queued offline, or kept on this device until the app restarts (ADR 0027): it will save.
+          const willSave =
+            (err instanceof RecipeSaveRefusedError && err.kept) || (err instanceof Error && err.message === 'SAVE_TIMEOUT');
+          if (!willSave) throw err;
+        }
+        return { id, bistro, alreadyThere: false };
       },
 
       sendRecipe: async (recipe, toEmail) => {

@@ -163,6 +163,33 @@ describe('recipes', () => {
   });
 });
 
+describe('saving a recipe from a public link (ADR 0028)', () => {
+  const shared = { title: 'Soup', source: 'BBC', servings: 4, prepTime: '', totalTime: '', ingredients: [], steps: ['Simmer.'] };
+
+  it('adds a copy to the open bistro', async () => {
+    signedIn();
+    useStore.setState({ activeBistroId: 'b1' });
+    const { id, alreadyThere } = await useStore.getState().savePublicRecipe(shared);
+    expect(alreadyThere).toBe(false);
+    expect(firestore.saveRecipe).toHaveBeenCalledWith('b1', expect.objectContaining({ id, title: 'Soup', userId: 'user-1' }));
+  });
+
+  it("points to the recipe that's already there instead of adding it twice", async () => {
+    signedIn();
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1', title: 'Soup', steps: ['Simmer.'] })] });
+    expect(await useStore.getState().savePublicRecipe(shared)).toMatchObject({ id: 'r1', alreadyThere: true });
+    expect(firestore.saveRecipe).not.toHaveBeenCalled();
+  });
+
+  it('counts a save queued offline as saved, and reports any other failure', async () => {
+    signedIn();
+    vi.mocked(firestore.saveRecipe).mockRejectedValueOnce(new Error('SAVE_TIMEOUT'));
+    expect((await useStore.getState().savePublicRecipe(shared)).alreadyThere).toBe(false);
+    vi.mocked(firestore.saveRecipe).mockRejectedValueOnce(new Error('nope'));
+    await expect(useStore.getState().savePublicRecipe({ ...shared, title: 'Stew' })).rejects.toThrow('nope');
+  });
+});
+
 describe('multi-page photo imports (ADR 0026)', () => {
   // About the size of a 1200px q0.72 page as a data URL.
   const bigPage = (n: number) => `data:image/jpeg;base64,${String(n).repeat(400_000)}`;

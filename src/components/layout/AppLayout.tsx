@@ -4,6 +4,7 @@ import { WifiOff, Wifi } from 'lucide-react';
 import { Header } from './Header';
 import { BottomNav } from './BottomNav';
 import { BistroInviteBanner } from '../BistroInviteBanner';
+import { PendingRecipeSave } from '../PendingRecipeSave';
 import { SupportPanelModal } from '../SupportPanelModal';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 
@@ -42,6 +43,7 @@ export function AppLayout() {
       <Header />
       <NetworkBanner />
       <BistroInviteBanner />
+      <PendingRecipeSave />
       <main className="flex-1 flex flex-col max-w-md mx-auto w-full px-4 pt-4 pb-28 animate-in">
         <Outlet />
       </main>

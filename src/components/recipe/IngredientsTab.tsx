@@ -1,10 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import type { Recipe } from '../../types';
-import { IngredientList } from '../../components/recipe/IngredientList';
+import type { PublicRecipe } from '../../types';
+import { IngredientList } from './IngredientList';
 
 interface IngredientsTabProps {
-  recipe: Recipe;
+  recipe: PublicRecipe;
   servings: number;
   setServings: Dispatch<SetStateAction<number>>;
 }

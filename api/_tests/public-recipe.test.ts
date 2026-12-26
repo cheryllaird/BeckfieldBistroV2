@@ -17,6 +17,10 @@ const fakeDb = vi.hoisted(() => {
       if (store.has(path)) throw new Error('exists');
       store.set(path, data);
     },
+    update: async (data: Record<string, unknown>) => {
+      if (!store.has(path)) throw new Error('missing');
+      store.set(path, { ...store.get(path), ...data });
+    },
     delete: async () => void store.delete(path),
   });
   type Filter = [unknown, unknown];
@@ -133,6 +137,19 @@ describe('POST /api/public-recipe', () => {
     getUser.mockResolvedValue({ uid: 'u2', email: 'other@example.com', name: 'Other' });
     const again = await call('POST', { body: { bistroId: 'b1', recipeId: 'r1' } });
     expect(again.body).toEqual({ token });
+  });
+
+  it('updates the copy when shared again, but not when only looked up', async () => {
+    const { body: { token } } = await publish();
+    const title = () => (store.get(`publicRecipes/${token}`)!.recipe as { title: string }).title;
+    store.set('bistros/b1/recipes/r1', { ...recipe, title: 'Better soup' });
+
+    expect((await publish({ create: undefined })).body).toEqual({ token });
+    expect(title()).toBe('Soup');
+
+    expect((await publish()).body).toEqual({ token });
+    expect(title()).toBe('Better soup');
+    expect(store.get(`publicRecipes/${token}`)).toMatchObject({ fromUid: 'u1', bistroId: 'b1', recipeId: 'r1' });
   });
 
   it("says so when the recipe hasn't reached the server", async () => {

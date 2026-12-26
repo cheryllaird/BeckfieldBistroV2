@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Copy, Link2, Share2, WifiOff } from 'lucide-react';
 import type { Recipe } from '../../types';
 import { useStore } from '../../store';
@@ -16,7 +16,7 @@ type State =
   | { kind: 'link'; url: string }
   | { kind: 'stopped' };
 
-/** Share → Public link: make, send, copy or stop a recipe's public link (ADR 0028). */
+/** The public link in Share: make, send, copy or stop a recipe's public link (ADR 0028). */
 export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
   const getPublicLink = useStore((s) => s.getPublicLink);
   const stopPublicLink = useStore((s) => s.stopPublicLink);
@@ -49,8 +49,33 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
     }
   };
 
-  const create = () => run(async () => setState(stateOf(await getPublicLink(recipe.id, true))));
+  const canShare = typeof navigator.share === 'function';
+  // Rejects when the user closes the share sheet, or the browser wants a fresh
+  // tap after the link took a while to make; the Share button is there for both.
+  const openShareSheet = (url: string) => navigator.share({ title: recipe.title, url }).catch(() => {});
+
+  const create = () => run(async () => {
+    const next = stateOf(await getPublicLink(recipe.id, true));
+    setState(next);
+    if (canShare && next.kind === 'link') void openShareSheet(next.url);
+  });
+  // Alongside sharing, not before it: Safari only allows a share or copy straight after the tap.
+  const refreshing = useRef<Promise<void>>(Promise.resolve());
+  const refresh = (url: string) => {
+    refreshing.current = getPublicLink(recipe.id, true).then(
+      (r) => {
+        const next = stateOf(r);
+        if (next.kind !== 'link' || next.url === url) return;
+        // Another member stopped the old link while this was open.
+        setState(next);
+        setError('The old link had been stopped, so this is a new one. Share it again.');
+      },
+      () => setError('Your latest changes may not show on the link yet. Share again to update it.'),
+    );
+  };
   const stop = () => run(async () => {
+    // An update still on its way could otherwise arrive after the stop and make a new link.
+    await refreshing.current;
     await stopPublicLink(recipe.id);
     setState({ kind: 'stopped' });
   });
@@ -69,16 +94,20 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
 
   if (state.kind === 'link') {
     const url = state.url;
-    const canShare = typeof navigator.share === 'function';
     const copy = () => run(async () => {
+      refresh(url);
       await navigator.clipboard.writeText(url);
       setCopied(true);
     });
-    const share = () => navigator.share({ title: recipe.title, url }).catch(() => {});
+    const share = () => {
+      setError('');
+      refresh(url);
+      void openShareSheet(url);
+    };
     return (
       <div className="flex flex-col gap-3">
         <p className="text-xs text-slate-500">
-          Anyone with this link can see the recipe without signing in. It shows the source and cover image, not your name. A photo of the recipe page is left out.
+          Anyone with this link can see the recipe, and save it if they have an account. Sharing again updates it with your latest changes.
         </p>
         <input
           readOnly
@@ -107,10 +136,10 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
         <p role="status" className="text-sm text-slate-700">Stopped sharing. The old link no longer works.</p>
       )}
       <p className="text-xs text-slate-500">
-        Make a link anyone can open, without an account. It shows the source and cover image, not your name. A photo of the recipe page is left out. You can stop sharing it at any time.
+        Anyone with the link can see the recipe, and save it if they have an account. It shows the source and cover image, not your name or a photo of the recipe page. You can stop sharing at any time.
       </p>
       <Button fullWidth onClick={create} disabled={busy}>
-        <Link2 size={14} /> {busy ? 'Creating…' : 'Create link'}
+        {canShare ? <Share2 size={14} /> : <Link2 size={14} />} {busy ? 'Creating…' : canShare ? 'Share link' : 'Create link'}
       </Button>
       {error && <p className="text-xs text-red-500">{error}</p>}
     </div>

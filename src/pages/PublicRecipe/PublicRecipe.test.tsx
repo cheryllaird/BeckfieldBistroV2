@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getPendingSave } from '../../lib/pendingSave';
 import type { PublicRecipe } from '../../types';
 
 // The page is opened by people without an account, so App must route /r/<token>
@@ -50,10 +51,11 @@ function open(path = `/r/${TOKEN}`) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
 });
 
 describe('public recipe page', () => {
-  it('shows the shared recipe, signed out, with the badge, source and a plain Join link', async () => {
+  it('shows the shared recipe, signed out, with the badge and source, laid out as in the app', async () => {
     respond(200, { recipe });
     open();
 
@@ -61,9 +63,12 @@ describe('public recipe page', () => {
     expect(screen.getByText('Shared from Beckfield Bistro')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /BBC Good Food/ })).toHaveAttribute('href', recipe.sourceUrl);
     expect(screen.getByText('leeks')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Increase servings' }));
+    expect(screen.getByText('5')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'method' }));
     expect(screen.getByText('Simmer with the potatoes.')).toBeInTheDocument();
-    // No referral or tracking parameter.
-    expect(screen.getByRole('link', { name: 'Join Beckfield Bistro' })).toHaveAttribute('href', '/');
+    // Nothing that needs an account or shows the original page.
+    expect(screen.queryByRole('button', { name: /More options|Plan this meal/ })).not.toBeInTheDocument();
     expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
   });
 
@@ -95,11 +100,32 @@ describe('public recipe page', () => {
     expect(document.querySelector('article img')).toBeNull();
   });
 
+  it('remembers the recipe and opens the app when a visitor saves it', async () => {
+    respond(200, { recipe });
+    open();
+    const save = await screen.findByRole('button', { name: 'Save this recipe' });
+    expect(screen.getByText(/Join or sign in, and we'll add it for you/)).toBeInTheDocument();
+    expect(getPendingSave()).toBeNull(); // opening the link alone saves nothing
+
+    await userEvent.click(save);
+    expect(getPendingSave()).toBe(TOKEN);
+    expect(screen.queryByText('Shared from Beckfield Bistro')).not.toBeInTheDocument();
+  });
+
+  it('offers "Add to my bistro" on a device that is signed in', async () => {
+    localStorage.setItem('bistro-session-hint', '1');
+    respond(200, { recipe });
+    open();
+    expect(await screen.findByRole('button', { name: 'Add to my bistro' })).toBeInTheDocument();
+    expect(screen.queryByText(/Join or sign in/)).not.toBeInTheDocument();
+  });
+
   it('says the link does not work for an unknown or stopped link', async () => {
     respond(404, { error: 'Not found' });
     open();
     expect(await screen.findByText("This link doesn't work")).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Join Beckfield Bistro' })).toBeInTheDocument();
+    // No referral or tracking parameter.
+    expect(screen.getByRole('link', { name: 'Join Beckfield Bistro' })).toHaveAttribute('href', '/');
   });
 
   it('shows an offline message and retries', async () => {

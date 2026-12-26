@@ -19,8 +19,9 @@ text and images from websites), and the Terms promised that shared content stays
 - **Frozen copy.** `POST /api/public-recipe { bistroId, recipeId, create }` (signed in with a verified email, bistro
   member only) reads the recipe server-side and stores an allow-listed copy at
   `publicRecipes/{token}`: `{ fromUid, bistroId, recipeId, createdAt, recipe }`. The token is 192
-  random bits (`publicRecipeRules.ts`). Edits after publishing don't change the copy.
-  One link per recipe: posting again returns the existing token. Reuses the sanitisers and the
+  random bits (`publicRecipeRules.ts`). One link per recipe: posting again with
+  `create: true` keeps the token and replaces the copy with the recipe as it is now, so edits go
+  public only when a member shares again. Reuses the sanitisers and the
   50-a-day quota from `shareRules.ts`.
 - **First unauthenticated handler.** `GET /api/public-recipe?token=` needs no sign-in. It returns
   only the allow-listed fields, rebuilt again on the way out, with `X-Robots-Tag: noindex` and
@@ -45,13 +46,22 @@ text and images from websites), and the Terms promised that shared content stays
 - **No rules entry.** `publicRecipes` has no `firestore.rules` match, so clients are denied, like
   `sharedRecipes`.
 - **Client.** `/r/:token` is routed in `App.tsx` before any sign-in or setup gate and lazy-loaded
-  (`pages/PublicRecipe`). It makes one plain `fetch` (`lib/publicRecipe.ts`) and never calls
+  (`pages/PublicRecipe`), and draws the recipe with the same components as the recipe page
+  (`components/recipe`). It makes one plain `fetch` (`lib/publicRecipe.ts`) and never calls
   Firebase or the store. `App.tsx` still imports `lib/firebase`, so the SDK module loads and
   initialises (no listeners, no reads); on a device where the visitor is already signed in, Auth
   restores their own session as on any app page. Moving the signed-in tree behind a lazy import
   would avoid that at the cost of an extra chunk on every app start. `vercel.json` sends
   `X-Robots-Tag: noindex` on `/r/*` pages as well as the API. The Terms, Privacy and Copyright pages cover public links, and
   `termsVersion` moved so everyone accepts again (ADR 0013).
+- **Saving from a link.** The page's one action is "Save this recipe" ("Add to my bistro" when
+  `sessionHint` says this device was signed in; wording only). A tap stores the token in
+  localStorage for a day (`lib/pendingSave.ts`) and opens the app; once the user is signed in, has
+  accepted the Terms and their opening bistro is showing, `PendingRecipeSave` fetches the public
+  copy and adds it to that bistro. Only a tap sets the token, never a URL, so opening a link can't
+  add anything. The API gains nothing: the copy is the one anyone can read.
+- **One way to share.** Share leads with the link for everyone; the email share (a private copy,
+  including page 1 of a photo import) stays underneath.
 - To fit the handler under Vercel's 12-function limit, tests move from `api/` to `api/_tests/`,
   and `api/_tests/function-count.test.ts` fails CI before a deploy would.
 
@@ -69,12 +79,16 @@ text and images from websites), and the Terms promised that shared content stays
   someone stops sharing it: inherent to frozen copies.
 - Recipes in pre-bistro (`users/`) roots can't be published; the app migrates every account
   before use.
-- Follow-ups (sub-issues of #202): link previews (OG tags, #203), a "Your public links" list,
-  refreshing a copy after edits.
+- Follow-ups (sub-issues of #202): link previews (OG tags, #203), a "Your public links" list.
 
 - A hotlinked cover means a visitor's browser contacts that site, which sees their IP address, and
   the image disappears if the site moves or blocks it. The Terms cover the
   image. The server never fetches it.
+- A saved copy is the recipient's own: Stop sharing doesn't remove it (the Terms say so).
+- A link opened outside the installed app (iOS opens Safari) has separate storage, so an existing
+  user may have to sign in there; the recipe then syncs to the app.
+- A recipe already in the bistro (same title and method) is opened rather than added again. On a
+  device whose library hasn't loaded yet, a duplicate is possible.
 - Photo imports saved before `coverReplaced` existed publish without a stored cover until the user
   sets it again. Imports that predate `originalImage` can't be recognised and keep their cover.
 
