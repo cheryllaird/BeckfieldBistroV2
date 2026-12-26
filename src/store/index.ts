@@ -1054,6 +1054,7 @@ export const useStore = create<Store>()(
             sourceUrl: recipe.sourceUrl,
             coverImage: recipe.coverImage,
             originalImage: recipe.originalImage,
+            coverReplaced: recipe.coverReplaced,
             servings: recipe.servings,
             prepTime: recipe.prepTime,
             totalTime: recipe.totalTime,

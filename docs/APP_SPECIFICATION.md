@@ -511,8 +511,9 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
   the recipe.
 - The page is read-only, marked "Shared from Beckfield Bistro", shows the recipe's source and
   link, and has a plain "Join Beckfield Bistro" link to `/`. It is a copy from when the link was
-  made: never the sharer's name or email, the original page photo, or a cover image hotlinked
-  from another site. Search engines are asked not to index it.
+  made: never the sharer's name or email, or the original page photo. The cover image is shown, including
+  one from another website, unless it is still the page photo of a photo import. Photo imports saved
+  before this was tracked show no stored cover until the user sets it again. Search engines are asked not to index it.
 - Any bistro member can **Stop sharing**. The link also stops working when the recipe or the
   sharer's account is deleted; a stopped link looks exactly like one that never existed.
 - Offline, the option shows "You're offline" and sends nothing. Links don't expire.

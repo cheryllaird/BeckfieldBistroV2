@@ -27,9 +27,12 @@ text and images from websites), and the Terms promised that shared content stays
   `Cache-Control: no-store`, and a best-effort per-instance rate limit keyed by a hash of the
   caller's IP (the `/api/track` limiter). Unknown, malformed, revoked and orphaned tokens all get
   the same `404 { error: 'Not found' }`. No other handler may drop `getUser`.
-- **Images and attribution.** The copy never holds `originalImage` (the photo of the page), the
-  sharer's name, email or uid in anything served, or a cover image hotlinked from another site:
-  only a cover stored in the recipe as a data URL is kept. `source`/`sourceUrl` are kept and
+- **Images and attribution.** The copy never holds `originalImage` (the photo of the page) or the
+  sharer's name, email or uid in anything served. The cover is kept, whether stored as a data URL
+  or hotlinked from another site (the owner's choice in PR review, reversing #202's criterion).
+  The page loads it with `no-referrer` and hides it if it fails. A photo import's cover starts as
+  page 1, so a stored cover on a recipe with `originalImage` is left out unless the recipe has
+  `coverReplaced`, which the form sets when the user changes the cover. `source`/`sourceUrl` are kept and
   shown. The user ticks a box confirming they have the right to share before the first publish;
   the server refuses to create a link without `confirmRights: true`.
 - **Revocation.** `DELETE /api/public-recipe?bistroId=&recipeId=` lets any bistro member stop
@@ -67,6 +70,12 @@ text and images from websites), and the Terms promised that shared content stays
   before use.
 - Follow-ups (sub-issues of #202): link previews (OG tags, #203), a "Your public links" list,
   refreshing a copy after edits.
+
+- A hotlinked cover means a visitor's browser contacts that site, which sees their IP address, and
+  the image disappears if the site moves or blocks it. The rights tick box and Terms cover the
+  image. The server never fetches it.
+- Photo imports saved before `coverReplaced` existed publish without a stored cover until the user
+  sets it again. Imports that predate `originalImage` can't be recognised and keep their cover.
 
 ## Alternatives considered
 

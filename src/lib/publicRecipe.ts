@@ -30,7 +30,7 @@ function asPublicRecipe(v: unknown): PublicRecipe | null {
     title: r.title,
     source: typeof r.source === 'string' ? r.source : '',
     sourceUrl: typeof r.sourceUrl === 'string' && /^https?:\/\//i.test(r.sourceUrl) ? r.sourceUrl : undefined,
-    coverImage: typeof r.coverImage === 'string' && r.coverImage.startsWith('data:image/') ? r.coverImage : undefined,
+    coverImage: typeof r.coverImage === 'string' && /^(https?:\/\/|data:image\/)/i.test(r.coverImage) ? r.coverImage : undefined,
     servings: typeof r.servings === 'number' ? r.servings : 0,
     prepTime: typeof r.prepTime === 'string' ? r.prepTime : '',
     totalTime: typeof r.totalTime === 'string' ? r.totalTime : '',

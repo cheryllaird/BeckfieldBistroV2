@@ -4,14 +4,14 @@
 // allow-list twice: once when it is stored, and again when it is served.
 
 import { randomBytes } from 'node:crypto';
-import { IMAGE_DATA_URL, sanitizeRecipe, type Ingredient } from './shareRules.js';
+import { sanitizeRecipe, type Ingredient, type ShareRecipe } from './shareRules.js';
 
 /** What anyone with the link sees. Never the sharer's name, email or uid, nor the original photo. */
 export interface PublicRecipe {
   title: string;
   source: string;
   sourceUrl?: string;
-  /** Only an image stored in the recipe itself, never one hotlinked from another site. */
+  /** A stored image or a link to one on another site, never the photo of the recipe page. */
   coverImage?: string;
   servings: number;
   prepTime: string;
@@ -48,6 +48,15 @@ export const isPublicToken = (value: unknown): value is string =>
 export const isDocId = (value: unknown): value is string =>
   typeof value === 'string' && ID_RE.test(value);
 
+/**
+ * A photo import's cover starts as the photo of page 1, which must not be
+ * published. It is safe once the user has replaced it; a link to another site
+ * can only be a replacement. Imports saved before `coverReplaced` existed can't
+ * be told apart, so their stored cover is left out.
+ */
+const coverIsPagePhoto = (r: ShareRecipe): boolean =>
+  !!r.originalImage && !r.coverReplaced && !!r.coverImage?.startsWith('data:');
+
 /** Builds the public copy, keeping only allow-listed fields. Throws `Invalid` on bad input. */
 export function buildPublicRecipe(stored: unknown): PublicRecipe {
   const r = sanitizeRecipe(stored);
@@ -62,7 +71,7 @@ export function buildPublicRecipe(stored: unknown): PublicRecipe {
   };
   if (r.ingredientSections) out.ingredientSections = r.ingredientSections;
   if (r.sourceUrl) out.sourceUrl = r.sourceUrl;
-  if (r.coverImage && IMAGE_DATA_URL.test(r.coverImage)) out.coverImage = r.coverImage;
+  if (r.coverImage && !coverIsPagePhoto(r)) out.coverImage = r.coverImage;
   return out;
 }
 

@@ -72,10 +72,18 @@ function Source({ recipe }: { recipe: PublicRecipe }) {
 }
 
 function RecipeView({ recipe }: { recipe: PublicRecipe }) {
+  const [imgError, setImgError] = useState(false);
   return (
     <article className="flex flex-col gap-4">
-      {recipe.coverImage && (
-        <img src={recipe.coverImage} alt="" className="w-full aspect-[4/3] object-cover rounded-2xl" />
+      {recipe.coverImage && !imgError && (
+        // The cover may be on another site: no-referrer, so that site never sees the app's address.
+        <img
+          src={recipe.coverImage}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className="w-full aspect-[4/3] object-cover rounded-2xl"
+        />
       )}
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold text-slate-900">{recipe.title}</h1>

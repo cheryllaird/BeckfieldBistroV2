@@ -100,6 +100,24 @@ describe('RecipeForm cover image', () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ coverImage: undefined }));
   });
 
+  it('marks the cover as replaced only once the user has changed it', async () => {
+    const photo = { coverImage: 'data:image/png;base64,page', originalImage: 'data:image/png;base64,page' };
+    const { onSave, user } = renderForm(photo);
+    await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+    expect(onSave.mock.lastCall![0].coverReplaced).toBeUndefined();
+
+    await user.click(screen.getByRole('button', { name: 'Remove cover image' }));
+    await user.type(screen.getByPlaceholderText('Paste an image URL…'), 'https://img.example.com/b.jpg');
+    await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+    expect(onSave.mock.lastCall![0].coverReplaced).toBe(true);
+  });
+
+  it('keeps the replaced mark when a later edit leaves the cover alone', async () => {
+    const { onSave, user } = renderForm({ coverImage: 'data:image/png;base64,dish', coverReplaced: true });
+    await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+    expect(onSave.mock.lastCall![0].coverReplaced).toBe(true);
+  });
+
   it('shows a placeholder when the cover fails to load', async () => {
     renderForm({ coverImage: 'https://img.example.com/broken.jpg' });
     const img = screen.getByAltText('Cover preview');

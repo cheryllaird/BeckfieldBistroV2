@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -81,6 +81,18 @@ describe('public recipe page', () => {
     for (const fn of Object.values(firestore)) {
       if (vi.isMockFunction(fn)) expect(fn).not.toHaveBeenCalled();
     }
+  });
+
+  it('shows a cover from another website without a referrer, and hides it if it fails', async () => {
+    respond(200, { recipe: { ...recipe, coverImage: 'https://elsewhere.example/a.jpg' } });
+    open();
+    await screen.findByRole('heading', { name: 'Leek and potato soup' });
+
+    const img = document.querySelector('article img')!;
+    expect(img).toHaveAttribute('src', 'https://elsewhere.example/a.jpg');
+    expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
+    fireEvent.error(img);
+    expect(document.querySelector('article img')).toBeNull();
   });
 
   it('says the link does not work for an unknown or stopped link', async () => {

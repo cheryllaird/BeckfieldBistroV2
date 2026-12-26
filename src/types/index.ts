@@ -28,6 +28,11 @@ export interface Recipe {
   coverImage?: string;
   originalImage?: string;
   /**
+   * The user chose this cover, so it isn't the photo import's page 1. Public
+   * links leave out the cover of a photo import without this (ADR 0028).
+   */
+  coverReplaced?: boolean;
+  /**
    * Pages in the photo import, when more than one (ADR 0026). Page 1 is
    * `originalImage`; pages 2..pageCount are docs in the recipe's `pages`
    * subcollection, loaded on demand. Absent for single-photo and older recipes.

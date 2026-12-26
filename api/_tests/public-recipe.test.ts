@@ -52,7 +52,7 @@ const recipe = {
   title: 'Soup',
   source: 'BBC',
   sourceUrl: 'https://www.bbc.co.uk/food/soup',
-  coverImage: 'https://example.com/hotlinked.jpg',
+  coverImage: 'data:image/jpeg;base64,/9j/4AAR',
   originalImage: 'data:image/jpeg;base64,/9j/4AAQ',
   servings: 4,
   prepTime: '',
@@ -125,7 +125,7 @@ describe('POST /api/public-recipe', () => {
     expect(doc).toMatchObject({ fromUid: 'u1', bistroId: 'b1', recipeId: 'r1' });
     const copy = doc.recipe as Record<string, unknown>;
     expect(copy.originalImage).toBeUndefined();
-    expect(copy.coverImage).toBeUndefined(); // hotlinked, so dropped
+    expect(copy.coverImage).toBeUndefined(); // still the page photo, so dropped
     expect(copy.userId).toBeUndefined();
 
     // Another member, without ticking the box again, gets the same link.

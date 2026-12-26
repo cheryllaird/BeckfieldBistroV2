@@ -23,11 +23,17 @@ describe('fetchPublicRecipe', () => {
     expect(await fetchPublicRecipe('t')).toEqual({ status: 'ok', recipe: expect.objectContaining({ title: 'Soup' }) });
   });
 
-  it('never renders an unsafe link or a hotlinked image, whatever the response says', async () => {
-    ok({ ...base, sourceUrl: 'javascript:alert(1)', coverImage: 'https://elsewhere.example/a.jpg' });
+  it('never renders an unsafe link or image, whatever the response says', async () => {
+    ok({ ...base, sourceUrl: 'javascript:alert(1)', coverImage: 'javascript:alert(1)' });
     const r = await fetchPublicRecipe('t');
     expect(r.status === 'ok' && r.recipe.sourceUrl).toBeUndefined();
     expect(r.status === 'ok' && r.recipe.coverImage).toBeUndefined();
+  });
+
+  it('keeps a cover image from another website', async () => {
+    ok({ ...base, coverImage: 'https://elsewhere.example/a.jpg' });
+    const r = await fetchPublicRecipe('t');
+    expect(r.status === 'ok' && r.recipe.coverImage).toBe('https://elsewhere.example/a.jpg');
   });
 
   it('maps 404, server errors, bad bodies and network failures to statuses', async () => {

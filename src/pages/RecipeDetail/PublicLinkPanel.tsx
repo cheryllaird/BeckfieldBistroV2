@@ -82,7 +82,7 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
     return (
       <div className="flex flex-col gap-3">
         <p className="text-xs text-slate-500">
-          Anyone with this link can see the recipe without signing in. It shows the source, not your name.
+          Anyone with this link can see the recipe without signing in. It shows the source and cover image, not your name. A photo of the recipe page is left out.
         </p>
         <input
           readOnly
@@ -121,7 +121,7 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
           className="mt-1 accent-amber-500"
         />
         <span>
-          I have the right to share this recipe publicly, for example it's my own or its source allows it.{' '}
+          I have the right to share this recipe and its cover image publicly, for example it's my own or its source allows it.{' '}
           <a href={LEGAL.termsUrl} target="_blank" rel="noreferrer" className="text-amber-700 underline">Terms</a>
         </span>
       </label>
