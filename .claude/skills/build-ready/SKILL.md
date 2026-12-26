@@ -35,7 +35,8 @@ permissions or other issues.
 
 ## 2. Build each issue
 Follow the `ship-feature` skill, with the issue as the request:
-- Branch `claude/<issue-number>-<short-slug>` from the latest `origin/main`.
+- Branch from the latest `origin/main`: use the session's assigned branch when one is given
+  (cloud sessions may push only there), otherwise `claude/<issue-number>-<short-slug>`.
 - The acceptance criteria are the definition of done. Each needs a test or a manual check.
 - **Stop instead of guessing.** If the issue is ambiguous in a way that changes what you build,
   or turns out much bigger than described, comment with the specific question (and your
