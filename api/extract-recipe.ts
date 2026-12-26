@@ -236,7 +236,7 @@ export const PRIMARY_CALL_TIMEOUT_MS = 12_000;
 // Don't start a Gemini call with less than this left: it doesn't reliably finish
 // in less, so starting would only push the request into Vercel's limit. OCR has
 // its own minimums (OCR_START_MIN_MS, OCR_LATER_PAGE_MIN_MS).
-export const MIN_REMAINING_MS = 15_000;
+const MIN_REMAINING_MS = 15_000;
 // Held back from photo vision for OCR (#296). Without it a slow fallback could
 // use the whole budget, so a hang or a RECITATION block ended as "busy, try
 // again" instead of reaching OCR and the local parser (ADR 0010). One page's
