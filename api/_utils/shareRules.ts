@@ -12,7 +12,7 @@ import { pendingExpiry } from './pendingExpiry.js';
 export const MAX_SHARES_PER_DAY = 50;
 
 const MAX_IMAGE_CHARS = 1_000_000; // Firestore caps a doc at 1 MiB anyway
-export const IMAGE_DATA_URL = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+const IMAGE_DATA_URL = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
 export interface Ingredient {
   name: string;

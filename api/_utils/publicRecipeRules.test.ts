@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPublicRecipe, callerIp, isDocId, isPublicToken, newPublicToken, publicPageImage, publicPageNumber, publicView } from './publicRecipeRules';
+import { buildPublicRecipe, callerIp, isDocId, isPublicToken, newPublicToken, publicView } from './publicRecipeRules';
 import { Invalid } from './shareRules';
 
 const stored = {
@@ -10,6 +10,7 @@ const stored = {
   sourceUrl: 'https://www.bbc.co.uk/food/soup',
   coverImage: 'data:image/png;base64,iVBORw0KGgo=',
   originalImage: 'data:image/jpeg;base64,/9j/4AAQ',
+  coverReplaced: true,
   pageCount: 2,
   servings: 4,
   prepTime: '10 mins',
@@ -41,14 +42,12 @@ describe('public tokens', () => {
 });
 
 describe('buildPublicRecipe', () => {
-  it('keeps only allow-listed fields: no owner or import metadata', () => {
+  it('keeps only allow-listed fields: no owner, import metadata or original page photos', () => {
     expect(buildPublicRecipe(stored)).toEqual({
       title: 'Soup',
       source: 'BBC',
       sourceUrl: 'https://www.bbc.co.uk/food/soup',
       coverImage: 'data:image/png;base64,iVBORw0KGgo=',
-      originalImage: 'data:image/jpeg;base64,/9j/4AAQ',
-      pageCount: 2,
       servings: 4,
       prepTime: '10 mins',
       totalTime: '30 mins',
@@ -62,22 +61,23 @@ describe('buildPublicRecipe', () => {
     expect(buildPublicRecipe({ ...stored, coverImage }).coverImage).toBe(coverImage);
   });
 
-  it('keeps the original page photo only as a stored image, with a sane page count', () => {
-    expect(buildPublicRecipe({ ...stored, originalImage: 'https://example.com/p.jpg' })).not.toHaveProperty('originalImage');
-    expect(buildPublicRecipe({ ...stored, originalImage: undefined })).not.toHaveProperty('pageCount');
-    expect(buildPublicRecipe({ ...stored, pageCount: 9999 }).pageCount).toBe(4);
-    for (const bad of [undefined, 1, 'x', -3, null]) {
-      expect(buildPublicRecipe({ ...stored, pageCount: bad })).not.toHaveProperty('pageCount');
-    }
+  it('leaves out an uploaded cover that may be the photo of the page', () => {
+    const upload = { ...stored, coverReplaced: undefined, importMeta: undefined };
+    for (const recipe of [
+      { ...upload, importMeta: { method: 'photo' } },
+      upload,
+      { ...upload, originalImage: undefined }, // photo imports before August 2026 kept none
+      { ...upload, coverReplaced: 'yes' },
+    ]) expect(buildPublicRecipe(recipe)).not.toHaveProperty('coverImage');
   });
 
-  it('serves only the pages the copy counts, and only images', () => {
-    expect(['2', '3'].map((n) => publicPageNumber(n, 3))).toEqual([2, 3]);
-    for (const bad of ['0', '1', '4', '02', '../2', ['2'], undefined]) expect(publicPageNumber(bad, 3)).toBeNull();
-    expect(publicPageNumber('2', undefined)).toBeNull();
-    expect(publicPageImage({ dataUrl: stored.coverImage })).toBe(stored.coverImage);
-    expect(publicPageImage({ dataUrl: 'data:text/html;base64,AAAA' })).toBeNull();
-    expect(publicPageImage(undefined)).toBeNull();
+  it('keeps an uploaded cover known not to be the page, and any linked one', () => {
+    const upload = { ...stored, coverReplaced: undefined, importMeta: undefined };
+    expect(buildPublicRecipe({ ...upload, importMeta: { method: 'photo' }, coverReplaced: true }).coverImage).toBe(stored.coverImage);
+    for (const method of ['url', 'manual']) {
+      expect(buildPublicRecipe({ ...upload, importMeta: { method } }).coverImage).toBe(stored.coverImage);
+    }
+    expect(buildPublicRecipe({ ...upload, coverImage: 'https://example.com/a.jpg' }).coverImage).toBe('https://example.com/a.jpg');
   });
 
   it('drops a cover that is not an image or an http(s) link', () => {
@@ -95,20 +95,13 @@ describe('buildPublicRecipe', () => {
 });
 
 describe('publicView', () => {
-  it('re-applies the allow-list to a stored copy', () => {
-    const view = publicView({ fromUid: 'u1', bistroId: 'b1', recipe: { ...stored, fromName: 'Cook' } });
-    expect(view).not.toHaveProperty('fromUid');
-    expect(JSON.stringify(view)).not.toMatch(/u1|Cook|b1/);
+  it('applies the allow-list to the recipe as stored', () => {
+    expect(JSON.stringify(publicView({ ...stored, fromName: 'Cook' }))).not.toMatch(/u1|r1|Cook|importMeta/);
   });
 
-  it('still serves the photos from the stored copy', () => {
-    const view = publicView({ recipe: buildPublicRecipe(stored) });
-    expect(view).toMatchObject({ coverImage: stored.coverImage, originalImage: stored.originalImage, pageCount: 2 });
-  });
-
-  it('returns null for a damaged copy', () => {
+  it("returns null for a recipe it can't show", () => {
     expect(publicView(null)).toBeNull();
-    expect(publicView({ recipe: { title: 5 } })).toBeNull();
+    expect(publicView({ title: 5 })).toBeNull();
   });
 });
 

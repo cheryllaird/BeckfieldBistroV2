@@ -194,14 +194,11 @@ interface Store extends AppState {
 
   // Sharing actions
   sendRecipe: (recipe: Recipe, toEmail: string) => Promise<void>;
-  /**
-   * The recipe's public link (ADR 0028), or a null token when it has none.
-   * `create` makes the link if needed and refreshes its copy of the recipe.
-   */
+  /** The recipe's public link (ADR 0028), or a null token when it has none and `create` is false. */
   getPublicLink: (recipeId: string, create: boolean) => Promise<PublicLinkResult>;
   stopPublicLink: (recipeId: string) => Promise<void>;
-  /** Copies a recipe from a public link, and its photo pages 2..N, into the open bistro, unless it's already there. */
-  savePublicRecipe: (recipe: PublicRecipe, extraPages?: string[]) => Promise<{ id: string; bistro: string; alreadyThere: boolean }>;
+  /** Copies a recipe from a public link into the open bistro, unless it's already there. */
+  savePublicRecipe: (recipe: PublicRecipe) => Promise<{ id: string; bistro: string; alreadyThere: boolean }>;
   acceptShare: (share: SharedRecipe) => Promise<string>;
   dismissShare: (shareId: string) => Promise<void>;
   acceptAllShares: () => Promise<void>;
@@ -1048,7 +1045,7 @@ export const useStore = create<Store>()(
         return revokePublicLink(scope, recipeId);
       },
 
-      savePublicRecipe: async (recipe, extraPages) => {
+      savePublicRecipe: async (recipe) => {
         const scope = scopeOf(get());
         if (!scope) throw new Error('Not signed in');
         const bistro = get().bistros[scope]?.name ?? 'your bistro';
@@ -1060,7 +1057,12 @@ export const useStore = create<Store>()(
         const id = generateId();
         const now = new Date().toISOString();
         try {
-          await get().addRecipe({ ...recipe, id, createdAt: now, updatedAt: now }, extraPages);
+          await get().addRecipe({
+            ...recipe,
+            // A link never shows a page photo as the cover, so this one may be shared on.
+            ...(recipe.coverImage ? { coverReplaced: true } : {}),
+            id, createdAt: now, updatedAt: now,
+          });
         } catch (err) {
           // Queued offline, or kept on this device until the app restarts (ADR 0027): it will save.
           const willSave =

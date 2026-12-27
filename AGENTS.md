@@ -37,7 +37,7 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 |---|---|---|
 | Pages | `src/pages/<Feature>/` | `index.tsx` + sub-components and modals beside it |
 | Legal pages | `src/legal/*.md`, `src/pages/Legal/` | Terms, Privacy, Copyright; version in `src/lib/legal.ts` (ADR 0013) |
-| Public recipe links | `src/pages/PublicRecipe/`, `src/lib/publicRecipe.ts` (signed-out, no Firebase), `src/lib/publicLinks.ts`, `src/components/PendingRecipeSave.tsx` (saves one after sign-in), `api/public-recipe.ts` | `/r/<token>`, routed before the sign-in gate; the only unauthenticated `api/` handler (ADR 0028) |
+| Public recipe links | `src/pages/PublicRecipe/`, `src/lib/publicRecipe.ts` (signed-out: nothing here, in `App.tsx` or in `main.tsx` may import Firebase or the store), `src/lib/publicLinks.ts`, `src/components/PendingRecipeSave.tsx` (saves one after sign-in), `api/public-recipe.ts` | `/r/<token>`, routed in `App.tsx` before the sign-in gate (`src/AuthenticatedApp.tsx`, lazy-loaded); the only unauthenticated `api/` handler (ADR 0028) |
 | UI primitives | `src/components/ui/` | Reuse `Button`, `Card`, `Badge`, `Input` |
 | Layout | `src/components/layout/` | `AppLayout`, `Header`, `BottomNav` |
 | Client services | `src/lib/` | `firestore.ts` (all Firestore reads/writes + listeners), `apiClient.ts` (`authedFetch` for every `api/` call; readable network errors), `bistro.ts`, `account.ts`, `recipeExtraction.ts`, `shoppingSync.ts`, `networkStatus.ts`, `idbStorage.ts`, `usage.ts` (anonymous counters, ADR 0022), `errorReporting.ts` (`reportError`, ADR 0025), `unsentWrites.ts` (outbox for writes a crashed SDK refused, ADR 0019, 0027) |

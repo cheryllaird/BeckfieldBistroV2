@@ -15,8 +15,8 @@ const getPublicLink = vi.fn();
 const stopPublicLink = vi.fn(async () => {});
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
 
-async function openPublicLink() {
-  render(<ShareModal recipe={makeRecipe({ id: 'r1', title: 'Soup' })} onClose={() => {}} />);
+async function openPublicLink(recipe = {}) {
+  render(<ShareModal recipe={makeRecipe({ id: 'r1', title: 'Soup', ...recipe })} onClose={() => {}} />);
 }
 
 beforeEach(() => {
@@ -42,16 +42,29 @@ describe('Share', () => {
     expect(await screen.findByLabelText('Public link')).toHaveValue(`${window.location.origin}/r/${TOKEN}`);
   });
 
-  it('shows an existing link straight away, and can stop sharing it', async () => {
+  it('shows an existing link straight away, and can stop sharing it once confirmed', async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
     getPublicLink.mockResolvedValue({ token: TOKEN });
     await openPublicLink();
     await screen.findByLabelText('Public link');
 
     await userEvent.click(screen.getByRole('button', { name: 'Stop sharing' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('will stop working for good'));
+    expect(stopPublicLink).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Stop sharing' }));
 
     expect(stopPublicLink).toHaveBeenCalledWith('r1');
     expect(await screen.findByText(/Stopped sharing/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Public link')).not.toBeInTheDocument();
+  });
+
+  it("says when a photo import's cover is left out, as it shows the original page", async () => {
+    getPublicLink.mockResolvedValue({ token: null });
+    await openPublicLink({ originalImage: 'data:image/jpeg;base64,p', coverImage: 'data:image/jpeg;base64,c' });
+    expect(await screen.findByText(/cover photo is left out/)).toBeInTheDocument();
   });
 
   it('copies the link', async () => {
@@ -94,29 +107,12 @@ describe('Share', () => {
       expect(share).toHaveBeenCalledWith({ title: 'Soup', url });
     });
 
-    it('updates the copy when an existing link is shared again, and says if that failed', async () => {
-      getPublicLink.mockResolvedValueOnce({ token: TOKEN });
+    it('shares an existing link without touching the server again', async () => {
+      getPublicLink.mockResolvedValue({ token: TOKEN });
       await openPublicLink();
-      await screen.findByLabelText('Public link');
-      getPublicLink.mockRejectedValueOnce(new Error('x'));
-      await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Share' }));
       expect(share).toHaveBeenCalledWith({ title: 'Soup', url });
-      expect(getPublicLink).toHaveBeenLastCalledWith('r1', true);
-      expect(await screen.findByText(/latest changes may not show/)).toBeInTheDocument();
-    });
-
-    it('waits for an update on its way before stopping, so it cannot bring the link back', async () => {
-      getPublicLink.mockResolvedValueOnce({ token: TOKEN });
-      await openPublicLink();
-      await screen.findByLabelText('Public link');
-      let finish: (r: { token: string }) => void = () => {};
-      getPublicLink.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-      await userEvent.click(screen.getByRole('button', { name: 'Share' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Stop sharing' }));
-      expect(stopPublicLink).not.toHaveBeenCalled();
-      finish({ token: TOKEN });
-      expect(await screen.findByText(/Stopped sharing/)).toBeInTheDocument();
-      expect(stopPublicLink).toHaveBeenCalledTimes(1);
+      expect(getPublicLink).toHaveBeenCalledTimes(1);
     });
   });
 });

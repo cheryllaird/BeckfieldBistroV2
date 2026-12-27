@@ -1,6 +1,6 @@
 # Terms of Service
 
-*Effective 14 December 2026*
+*Effective 27 December 2026*
 
 These terms are an agreement between you and Cheryl Laird ("we", "us") for your use of Beckfield Bistro (the "app"). By creating an account or using the app, you agree to them. If you don't agree, please don't use the app.
 
@@ -32,7 +32,7 @@ You are responsible for what happens under your account. Tell us at cheryl.laird
 
 You can send a recipe to someone by email, and invite people to a shared library (a "bistro"). Shared content stays private between you and the people you choose. Only share with people you know, such as family and friends, and only content you are allowed to share. Shares and invitations that aren't accepted within 90 days are deleted. Members of a bistro can see, edit and delete the recipes, meal plans and shopping lists in it.
 
-You can also make a **public link** to one or more recipes. Anyone with the link can see a copy of each recipe without an account, so it is no longer private. The copy shows the recipe's source and link, never your name or email address. It includes all the recipe's photos: the cover image, which may be shown from the website it came from, and any photos of the original recipe pages. It is a copy from when the link was last shared: later edits show only when a member of the bistro shares it again. People with an account can save their own copy, which stays in their library after you stop sharing. By making a link you confirm that you have the right to share each recipe and all its photos with anyone. Any member of the bistro can stop sharing a link at any time. A recipe stops showing when it is deleted, and the link stops working when your account is deleted. We may disable a public link that breaks these terms, for example after a copyright complaint.
+You can also make a **public link** to one or more recipes. Anyone with the link can see each recipe without an account, so it is no longer private. The page shows the recipe's source and link, never your name or email address. It includes the recipe's cover image, which may be shown from the website it came from, but not your photos of the original recipe pages. It always shows the recipe as it is now, so later edits by any member of the bistro appear straight away. People with an account can save their own copy, which stays in their library after you stop sharing. By making a link you confirm that you have the right to share each recipe and its cover image with anyone. Any member of the bistro can stop sharing a link at any time. A recipe stops showing when it is deleted, and the link stops working when your account is deleted. We may disable a public link that breaks these terms, for example after a copyright complaint.
 
 ### 6. Your Gemini API key
 

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-*Effective 14 December 2026*
+*Effective 27 December 2026*
 
 This policy explains what personal data Beckfield Bistro collects, why, and what your rights are. Cheryl Laird is the controller of this data under UK data protection law (the UK GDPR and the Data Protection Act 2018). Contact us at cheryl.laird@outlook.com.
 
@@ -29,7 +29,7 @@ We do not use your data for advertising, sell it, or use it to train AI models.
 | Vercel Inc. | Hosts the app and runs its server functions, as our processor | United States and other regions |
 | Google (Gemini API) | Reads recipe photos and pages when you extract a recipe. This uses your own API key, under your own agreement with Google | United States and other regions |
 | People you share with, and members of your bistro | See the recipes and data you share with them | Wherever they are |
-| Anyone with a public link you made | Sees a copy of each recipe the link is for, its source and all its photos, including photos of the original recipe pages, never your name, email address or account ID | Wherever they are |
+| Anyone with a public link you made | Sees each recipe the link is for as it is now, its source and its cover image, never your photos of the original recipe pages, your name, email address or account ID | Wherever they are |
 
 Some recipes show a cover image from the website they came from. When you open one, in the app or by public link, your device loads the image from that website, which then receives your IP address and device information.
 

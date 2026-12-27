@@ -141,7 +141,7 @@ and a second, leaner copy is kept as the recipe's **original photo** — so the 
 viewable even after the cover is swapped for a picture of the finished dish. Every
 other page of a multi-page import is kept too, in the same leaner form, and saved
 alongside the recipe (not inside it, so the recipe stays small; ADR 0026). Recipes
-sent by email keep page 1 only; a shared link keeps every page (§9.1).
+sent by email keep page 1 only; a shared link never shows them (§9.1).
 
 In the recipe form the cover can be set or replaced the same ways a recipe is captured:
 **Take photo** or **Gallery** (either is cropped, then resized), or **URL** to paste an
@@ -507,21 +507,26 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 ### 9.1 Public links
 
 - **Share** on a recipe leads with one link (`/r/<token>`) for everyone, with or without an
-  account, sent with the phone's share sheet or copied. There is no
-  email option here; sending by email is for several recipes at once, from the library (above). Sharing the same recipe again keeps the same link and updates it with the latest
-  changes. The Terms, not a tick box, cover the right to share: making a link confirms it.
+  account, sent with the phone's share sheet or copied. There is no email option here; sending by
+  email is for several recipes at once, from the library (above). Sharing the same recipe again
+  keeps the same link. The Terms, not a tick box, cover the right to share: making a link confirms it.
+- The link always shows the recipe as it is now: edits appear without sharing again.
 - The page shows the recipe as the app does: title over the cover, Ingredients and Method tabs,
-  adjustable servings. **View original image** opens every
-  page of a photo import. Editing and planning aren't there.
+  adjustable servings. Editing and planning aren't there. It is marked "Shared from Beckfield
+  Bistro" and shows the recipe's source and link, never the sharer's name or email. Search engines
+  are asked not to index it. Its footer links to Privacy, Copyright and "Report this recipe" (an email).
+- **Photos of the original page are never shown.** A photo import's cover is that photo until the
+  user replaces it, so until then the page has no cover, and the Share dialog says so. The same goes
+  for an uploaded cover on an older recipe, where the app can't tell. Other covers are shown,
+  including one from another website.
 - Its button is **Save this recipe**, or **Add to my bistro** on a device that is signed in.
-  Signed-out visitors join or sign in first, then the recipe is added automatically to the bistro
-  that opens, and shown. If it's already there, the app opens it instead. An unfinished sign-in is
-  forgotten after a day.
-- The page is read-only, marked "Shared from Beckfield Bistro", and shows the recipe's source and
-  link. It is a copy from when the link was last shared: all its
-  photos (cover, including one from another website, and original pages), never the sharer's name
-  or email. A saved copy keeps all the photos too. Search engines are asked not to index it.
-- Any bistro member can **Stop sharing**. The link also stops working when the recipe or the
+  Signed-out visitors go straight to a sign-in page that names the recipe and can go back to it;
+  then the recipe is added automatically to the bistro that opens, and shown. If it's already there,
+  the app opens it instead. An unfinished sign-in is forgotten after a day.
+- Google doesn't allow sign-in inside other apps' built-in browsers (Instagram, Facebook), so
+  Save there asks the visitor to open the page in their own browser first.
+- Any bistro member can **Stop sharing**, after confirming: links already sent stop for good, and
+  sharing again makes a new one. The link also stops working when the recipe or the
   sharer's account is deleted; a stopped link looks exactly like one that never existed.
 - Offline, the option shows "You're offline" and sends nothing. Links don't expire.
 - Design: [ADR 0028](adr/0028-public-recipe-links.md).

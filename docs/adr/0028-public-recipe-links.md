@@ -1,4 +1,4 @@
-# 0028. Serve public recipe links as frozen copies from an unauthenticated API handler
+# 0028. Serve public recipe links from an unauthenticated API handler
 
 - **Status:** Accepted
 - **Date:** 2026-12-14
@@ -16,95 +16,96 @@ text and images from websites), and the Terms promised that shared content stays
 
 ## Decision
 
-- **Frozen copy.** `POST /api/public-recipe { bistroId, recipeId, create }` (signed in with a verified email, bistro
-  member only) reads the recipe server-side and stores an allow-listed copy at
-  `publicRecipes/{token}`: `{ fromUid, bistroId, recipeId, createdAt, recipe }`. The token is 192
-  random bits (`publicRecipeRules.ts`). One link per recipe: posting again with
-  `create: true` keeps the token and replaces the copy with the recipe as it is now, so edits go
-  public only when a member shares again. Reuses the sanitisers and the
-  50-a-day quota from `shareRules.ts`.
-- **First unauthenticated handler.** `GET /api/public-recipe?token=` needs no sign-in. It returns
-  only the allow-listed fields, rebuilt again on the way out, with `X-Robots-Tag: noindex` and
-  `Cache-Control: no-store`, and a best-effort per-instance rate limit keyed by a hash of the
-  caller's IP (the `/api/track` limiter). Unknown, malformed, revoked and orphaned tokens all get
-  the same `404 { error: 'Not found' }`. No other handler may drop `getUser`.
-- **Images and attribution.** The link carries all the recipe's photos (the owner's choice in PR
-  review, reversing #202's criteria): the cover, whether stored as a data URL or hotlinked from
-  another site, and the original page photos. Page 1 (`originalImage`) is in the copy; pages 2..N
-  (ADR 0026) are served by `GET ?token=&page=n`, read from the recipe's own `pages` docs, so there
-  is no second copy to delete. Only pages up to the copy's `pageCount` are served, and only image
-  data URLs. Never served: the sharer's name, email or uid. The page loads a hotlinked cover with
-  `no-referrer` and hides it if it fails. `source`/`sourceUrl` are kept and
-  shown. By making a link the user confirms, under the Terms, that they have the right to share;
-  there is no tick box (the owner's choice in PR review, reversing #202's criterion). Opening the
-  panel only looks a link up: the server creates one only with `create: true`.
+- **A link points at the recipe; it isn't a copy.** `POST /api/public-recipe { bistroId, recipeId,
+  create }` (signed in with a verified email, bistro member only) stores
+  `publicRecipes/{token}`: `{ fromUid, bistroId, recipeId, createdAt }`. The token is 192 random
+  bits (`publicRecipeRules.ts`). One link per recipe, and only `create: true` makes one: opening
+  the Share dialog just looks it up. The link always shows the recipe as it is now, so a corrected
+  quantity reaches everyone who has it. Reuses the 50-a-day quota from `shareRules.ts`.
+- **First unauthenticated handler.** `GET /api/public-recipe?token=` needs no sign-in. It reads the
+  link, then the recipe, and returns only fields rebuilt from an allow-list, with
+  `X-Robots-Tag: noindex` and `Cache-Control: no-store`, and a best-effort per-instance rate limit
+  keyed by a hash of the caller's IP (the `/api/track` limiter). Unknown, malformed, revoked and
+  orphaned tokens all get the same `404 { error: 'Not found' }`. No other handler may drop `getUser`.
+- **No photos of the original page.** `originalImage` and the `pages` docs (ADR 0026) are never
+  served: they are often cookbook pages, and the visitor already gets the recipe as text. A photo
+  import's cover *starts as* the page photo, and imports before August 2026 kept no `originalImage`
+  to tell them by. So an uploaded cover is served only when `Recipe.coverReplaced` is true (set by
+  `RecipeForm` when the user picks one, and on copies saved from a link) or `importMeta` says the
+  recipe came from a URL or was typed in. That errs towards leaving out a good cover on an older
+  recipe; the Share dialog says so and how to fix it. A cover hotlinked from another site is
+  served; the page loads it with `no-referrer` and hides it if it fails.
+- **Attribution.** `source`/`sourceUrl` are shown; the sharer's name, email and uid never are. By
+  making a link the user confirms, under the Terms, that they have the right to share; there is no
+  tick box (the owner's choice, reversing #202's criterion).
 - **Revocation.** `DELETE /api/public-recipe?bistroId=&recipeId=` lets any bistro member stop
-  sharing. Deleting a recipe calls it when online, and GET also drops a copy whose source recipe
-  no longer exists, so a delete made offline still ends the link. Account deletion removes links
-  by `fromUid` and links into the user's own bistro (ADR 0011).
+  sharing, after a confirmation, since links already sent stop for good. Deleting a recipe calls it
+  when online, and GET drops a link whose recipe no longer exists, so a delete made offline still
+  ends it. Account deletion removes links by `fromUid` and links into the user's own bistro (ADR 0011).
 - **No expiry.** Links last until revoked. They hold no data about people who haven't signed up,
   so ADR 0012 doesn't apply.
 - **No rules entry.** `publicRecipes` has no `firestore.rules` match, so clients are denied, like
   `sharedRecipes`.
-- **Client.** `/r/:token` is routed in `App.tsx` before any sign-in or setup gate and lazy-loaded
-  (`pages/PublicRecipe`), and draws the recipe with the same components as the recipe page
-  (`components/recipe`). It makes one plain `fetch` (`lib/publicRecipe.ts`) and never calls
-  Firebase or the store. `App.tsx` still imports `lib/firebase`, so the SDK module loads and
-  initialises (no listeners, no reads); on a device where the visitor is already signed in, Auth
-  restores their own session as on any app page. Moving the signed-in tree behind a lazy import
-  would avoid that at the cost of an extra chunk on every app start. `vercel.json` sends
-  `X-Robots-Tag: noindex` on `/r/*` pages as well as the API. The Terms, Privacy and Copyright pages cover public links, and
-  `termsVersion` moved so everyone accepts again (ADR 0013).
-- **Saving from a link.** The page's one action is "Save this recipe" ("Add to my bistro" when
-  `sessionHint` says this device was signed in; wording only). A tap stores the token in
-  localStorage for a day (`lib/pendingSave.ts`) and opens the app; once the user is signed in, has
-  accepted the Terms and their opening bistro is showing, `PendingRecipeSave` fetches the public
-  copy and adds it to that bistro. Only a tap sets the token, never a URL, so opening a link can't
-  add anything. The API gains nothing: the copy is the one anyone can read.
-- **One way to share.** A recipe's Share offers only the link, for everyone. The email share (a
-  private copy, including page 1 of a photo import) remains for recipes selected in the library,
-  which have no link of their own.
+- **The public page never loads the app.** `App.tsx` lazy-loads the signed-in app
+  (`AuthenticatedApp.tsx`), the public page and the legal pages as separate chunks. Loading the
+  Firebase SDK is not harmless: on phones and Safari, Auth contacts Google as soon as it
+  initialises. So nothing `main.tsx`, `App.tsx` or `pages/PublicRecipe` imports statically may reach
+  `lib/firebase` or the store; `PublicRecipe.test.tsx` fails if it does. `ErrorBoundary` imports
+  error reporting only on a crash. The service worker, which downloads the whole app, isn't
+  registered on `/r/`. Cost: one more request on a first visit to the app; after that the service
+  worker has every chunk. `vercel.json` sends `X-Robots-Tag: noindex` on `/r/*` as well as the API.
+- **Saving from a link.** The page's main action is "Save this recipe" ("Add to my bistro" when
+  `sessionHint` says this device was signed in; wording only). A tap stores the token and title in
+  localStorage for a day (`lib/pendingSave.ts`) and opens the sign-in page, which skips the splash,
+  names the recipe and offers a way back. Once the user is signed in, has accepted the Terms and
+  their opening bistro is showing, `PendingRecipeSave` fetches the recipe and adds it. Only a tap
+  sets the token, never a URL, so opening a link can't add anything.
+- **Other apps' built-in browsers.** Google refuses sign-in inside them and it is our only sign-in,
+  so Save there asks the visitor to open the page in their own browser (`lib/inAppBrowser.ts`, a
+  user-agent list), with a way to try anyway in case the guess is wrong.
+- **One way to share.** A recipe's Share offers only the link, for everyone. The email share remains
+  for recipes selected in the library, until #310 replaces it.
 - To fit the handler under Vercel's 12-function limit, tests move from `api/` to `api/_tests/`,
   and `api/_tests/function-count.test.ts` fails CI before a deploy would.
 
 ## Consequences
 
+- Any member's edit to a shared recipe is public straight away. A new `Recipe` field stays private
+  until it is added to the allow-list.
 - Shared recipes can now be seen by people without an account: copyright complaints may point
-  at a public link, and the takedown route is deleting `publicRecipes/{token}`.
-- GET costs two Firestore reads per view (the copy and an existence check on the recipe). If
-  link views grow large, cache the existence check or move to a revocation flag.
+  at a public link (the page links to the policy and has "Report this recipe"), and the takedown
+  route is deleting `publicRecipes/{token}`.
+- GET costs two Firestore reads per view, the second including any page photo it then discards.
 - The rate limit is per function instance and best-effort; a determined scraper still needs a
   192-bit token per recipe, so enumeration is not practical.
 - Two members publishing the same recipe at the same instant can create two tokens; both work
   and both are removed by Stop sharing. Acceptable rather than adding a transaction.
-- A member who leaves or is removed from a bistro keeps any link they already know until
-  someone stops sharing it: inherent to frozen copies.
+- A member who leaves or is removed from a bistro keeps any link they already know, and so sees
+  later edits to that recipe, until someone stops sharing it.
 - Recipes in pre-bistro (`users/`) roots can't be published; the app migrates every account
   before use.
-- Follow-ups (sub-issues of #202): link previews (OG tags, #203), a "Your public links" list.
-
 - A hotlinked cover means a visitor's browser contacts that site, which sees their IP address, and
-  the image disappears if the site moves or blocks it. The Terms cover the
-  image. The server never fetches it.
-- A saved copy is the recipient's own: Stop sharing doesn't remove it (the Terms say so).
+  the image disappears if the site moves or blocks it. The server never fetches it.
+- A saved copy is the recipient's own: later edits and Stop sharing don't touch it (the Terms say so).
 - A link opened outside the installed app (iOS opens Safari) has separate storage, so an existing
   user may have to sign in there; the recipe then syncs to the app.
 - A recipe already in the bistro (same title and method) is opened rather than added again. On a
   device whose library hasn't loaded yet, a duplicate is possible.
-- Known and accepted for now (security review of PR #305): stopping a link at the same moment another
-  member first creates it can miss the new one; Share or Copy makes a new link if another member
-  has just stopped the old one; the daily quota counts existing links only; the copy of a recipe
-  deleted offline stops being served at once but is only removed when its link is next opened;
-  and a page doc changed by hand, which the app never does, shows without sharing again.
-- Photos of cookbook pages can be seen by anyone with the link. This is the highest copyright risk
-  of the feature: the sharer confirms under the Terms that they may share the photos, and any
-  member can stop the link. Nothing removes copies already saved.
+- Known and accepted: stopping a link at the same moment another member first creates it can miss
+  the new one; a Share dialog left open can share a link another member has just stopped; the daily
+  quota counts existing links only; an app version from before `coverReplaced`, left open on the
+  edit form while another member swaps the cover, can put the page photo back as a shared cover; and a user who deliberately sets a page photo as the cover shares it.
+- Follow-ups: link previews (#203), a "Public links" list (#204), links to several recipes (#310).
 
 ## Alternatives considered
 
-- **Live view of the recipe** (serve the current recipe by id): edits and photos would leak
-  through, and revoking would need a flag on every recipe. Rejected for the frozen copy.
+- **A frozen copy, refreshed when shared again** (the first version of this PR): edits stay private
+  until re-shared, but people keep seeing mistakes that have been corrected, and it duplicates
+  photos, can exceed Firestore's 1 MiB limit and needs care to stop a refresh racing with Stop
+  sharing. The recipe has to be read on each view anyway, to notice it was deleted.
+- **Sharing the original page photos** (also in the first version): the highest copyright risk of
+  the feature, for little the visitor needs.
 - **Firestore rules allowing public reads of a collection:** the client would load the
   Firebase SDK for signed-out visitors, and field allow-listing would rest on rules alone.
 - **Expiring links:** simpler retention, but recipients' bookmarks would break; nothing in the
-  copy is about a person who hasn't signed up.
+  link is about a person who hasn't signed up.

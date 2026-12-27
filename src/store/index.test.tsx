@@ -175,6 +175,12 @@ describe('saving a recipe from a public link (ADR 0028)', () => {
     expect(firestore.saveRecipe).toHaveBeenCalledWith('b1', expect.objectContaining({ id, title: 'Soup', userId: 'user-1' }));
   });
 
+  it('keeps the cover shareable: a link never shows a page photo', async () => {
+    signedIn();
+    const { id } = await useStore.getState().savePublicRecipe({ ...shared, coverImage: 'data:image/png;base64,x' });
+    expect(useStore.getState().recipes.find((r) => r.id === id)?.coverReplaced).toBe(true);
+  });
+
   it("points to the recipe that's already there instead of adding it twice", async () => {
     signedIn();
     useStore.setState({ recipes: [makeRecipe({ id: 'r1', title: 'Soup', steps: ['Simmer.'] })] });
@@ -255,9 +261,9 @@ describe('multi-page photo imports (ADR 0026)', () => {
   });
 
   it('forgets a shared recipe waiting to be saved on sign-out, but not when the session expired', async () => {
-    setPendingSave('tok');
+    setPendingSave({ token: 'tok', title: 'Soup' });
     await useStore.getState().signOut({ expired: true });
-    expect(getPendingSave()).toBe('tok');
+    expect(getPendingSave()?.token).toBe('tok');
     await useStore.getState().signOut();
     expect(getPendingSave()).toBeNull();
   });

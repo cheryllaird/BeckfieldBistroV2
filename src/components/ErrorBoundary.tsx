@@ -1,5 +1,4 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { reportError } from '../lib/errorReporting';
 import { Button } from './ui/Button';
 
 interface Props {
@@ -25,7 +24,8 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error(error, info.componentStack);
-    void reportError(error, 'render');
+    // Loaded only when needed: it brings in Firebase, which public pages never load (ADR 0028).
+    import('../lib/errorReporting').then(({ reportError }) => reportError(error, 'render')).catch(() => {});
   }
 
   render() {

@@ -17,8 +17,7 @@ async function call(method: 'POST' | 'DELETE', path: string, body?: unknown): Pr
 
 /**
  * The recipe's public link, or a null token when it has none. `create` makes the
- * link if needed and brings its copy up to date with the recipe; without it
- * nothing is published.
+ * link if needed; without it nothing is published.
  */
 export async function requestPublicLink(
   bistroId: string,

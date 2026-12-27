@@ -1,6 +1,6 @@
 # Copyright and Takedown Policy
 
-*Effective 14 December 2026*
+*Effective 27 December 2026*
 
 Beckfield Bistro respects copyright, and we act quickly on valid complaints. This page explains how to tell us about content you believe infringes your rights.
 

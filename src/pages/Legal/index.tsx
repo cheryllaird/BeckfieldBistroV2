@@ -2,11 +2,12 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Markdown } from '../../legal/Markdown';
-import { LEGAL_PAGES, type LegalPath } from '../../legal/pages';
+import { LEGAL_PAGES } from '../../legal/pages';
+import type { LegalPath } from '../../legal/paths';
 
 // The public legal pages, rendered outside the sign-in gate (see App.tsx).
 
-export function LegalPage({ path }: { path: LegalPath }) {
+export default function LegalPage({ path }: { path: LegalPath }) {
   const page = LEGAL_PAGES[path];
 
   useEffect(() => {

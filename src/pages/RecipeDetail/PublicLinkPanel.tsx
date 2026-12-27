@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, Link2, Share2, WifiOff } from 'lucide-react';
 import type { Recipe } from '../../types';
 import { useStore } from '../../store';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
-import { publicLinkUrl } from '../../lib/publicRecipe';
+import { coverMayBePagePhoto, publicLinkUrl } from '../../lib/publicRecipe';
 import { Button } from '../../components/ui/Button';
 import type { PublicLinkResult } from '../../lib/publicLinks';
 
@@ -59,26 +59,20 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
     setState(next);
     if (canShare && next.kind === 'link') void openShareSheet(next.url);
   });
-  // Alongside sharing, not before it: Safari only allows a share or copy straight after the tap.
-  const refreshing = useRef<Promise<void>>(Promise.resolve());
-  const refresh = (url: string) => {
-    refreshing.current = getPublicLink(recipe.id, true).then(
-      (r) => {
-        const next = stateOf(r);
-        if (next.kind !== 'link' || next.url === url) return;
-        // Another member stopped the old link while this was open.
-        setState(next);
-        setError('The old link had been stopped, so this is a new one. Share it again.');
-      },
-      () => setError('Your latest changes may not show on the link yet. Share again to update it.'),
-    );
+
+  const stop = () => {
+    if (!confirm(`Stop sharing "${recipe.title}"? Links you've already sent will stop working for good. Sharing it again makes a new link.`)) return;
+    void run(async () => {
+      await stopPublicLink(recipe.id);
+      setState({ kind: 'stopped' });
+    });
   };
-  const stop = () => run(async () => {
-    // An update still on its way could otherwise arrive after the stop and make a new link.
-    await refreshing.current;
-    await stopPublicLink(recipe.id);
-    setState({ kind: 'stopped' });
-  });
+
+  const coverNote = coverMayBePagePhoto(recipe) && (
+    <p className="text-xs text-slate-500">
+      The cover photo is left out, as it may be your photo of the original page. To show one, edit the recipe and replace the cover with a photo of the dish.
+    </p>
+  );
 
   if (!isOnline) {
     return (
@@ -95,20 +89,19 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
   if (state.kind === 'link') {
     const url = state.url;
     const copy = () => run(async () => {
-      refresh(url);
       await navigator.clipboard.writeText(url);
       setCopied(true);
     });
     const share = () => {
       setError('');
-      refresh(url);
       void openShareSheet(url);
     };
     return (
       <div className="flex flex-col gap-3">
         <p className="text-xs text-slate-500">
-          Anyone with this link can see the recipe, and save it if they have an account. Sharing again updates it with your latest changes.
+          Anyone with this link can view the recipe without an account, and join free to save it. It always shows the latest version.
         </p>
+        {coverNote}
         <input
           readOnly
           value={url}
@@ -136,8 +129,9 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
         <p role="status" className="text-sm text-slate-700">Stopped sharing. The old link no longer works.</p>
       )}
       <p className="text-xs text-slate-500">
-        Anyone with the link can see the recipe, and save it if they have an account. You can stop sharing at any time.
+        Anyone with the link can view the recipe without an account, and join free to save it. It always shows the latest version, and you can stop sharing at any time.
       </p>
+      {coverNote}
       <Button fullWidth onClick={create} disabled={busy}>
         {canShare ? <Share2 size={14} /> : <Link2 size={14} />} {busy ? 'Creating…' : canShare ? 'Share link' : 'Create link'}
       </Button>

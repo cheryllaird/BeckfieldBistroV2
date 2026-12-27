@@ -1,23 +1,18 @@
 // Pure rules for api/public-recipe.ts, kept free of Firebase so they can be
-// unit-tested (ADR 0028). A public link serves a frozen copy of one recipe to
-// anyone who has the link, without signing in, so the copy is rebuilt from an
-// allow-list twice: once when it is stored, and again when it is served.
+// unit-tested (ADR 0028). A public link shows one recipe, as it is now, to
+// anyone who has the link, without signing in, so what is served is always
+// rebuilt from an allow-list.
 
 import { randomBytes } from 'node:crypto';
-import { MAX_PAGES } from './photoInput.js';
-import { IMAGE_DATA_URL, sanitizeRecipe, type Ingredient } from './shareRules.js';
+import { sanitizeRecipe, type Ingredient } from './shareRules.js';
 
-/** What anyone with the link sees. Never the sharer's name, email or uid. */
+/** What anyone with the link sees. Never the sharer's name, email or uid, nor photos of the original page. */
 export interface PublicRecipe {
   title: string;
   source: string;
   sourceUrl?: string;
   /** A stored image or a link to one on another site. */
   coverImage?: string;
-  /** Page 1 of the photo the recipe was read from. */
-  originalImage?: string;
-  /** Pages in that photo import, when more than one; pages 2..N are served one at a time. */
-  pageCount?: number;
   servings: number;
   prepTime: string;
   totalTime: string;
@@ -33,7 +28,6 @@ export interface PublicRecipeDoc {
   bistroId: string;
   recipeId: string;
   createdAt: string;
-  recipe: PublicRecipe;
 }
 
 /** GETs per caller per window, per function instance (best-effort, like /api/track). */
@@ -53,7 +47,21 @@ export const isPublicToken = (value: unknown): value is string =>
 export const isDocId = (value: unknown): value is string =>
   typeof value === 'string' && ID_RE.test(value);
 
-/** Builds the public copy, keeping only allow-listed fields. Throws `Invalid` on bad input. */
+/**
+ * Whether the cover may be the photo of the page the recipe was read from. A
+ * photo import starts with that as its cover, and those made before August 2026
+ * kept no `originalImage` to tell them by. So an uploaded cover counts as the
+ * page unless the user picked it (`coverReplaced`) or the recipe is known not
+ * to be a photo import. A cover linked from a website is never the page photo.
+ * Keep in step with `coverMayBePagePhoto` in src/lib/publicRecipe.ts.
+ */
+function coverMayBePagePhoto(r: { coverImage?: unknown; coverReplaced?: unknown; importMeta?: unknown }): boolean {
+  if (typeof r.coverImage !== 'string' || !r.coverImage.startsWith('data:') || r.coverReplaced === true) return false;
+  const method = (r.importMeta as { method?: unknown } | null | undefined)?.method;
+  return method !== 'url' && method !== 'manual';
+}
+
+/** Builds what the link shows, keeping only allow-listed fields. Throws `Invalid` on bad input. */
 export function buildPublicRecipe(stored: unknown): PublicRecipe {
   const r = sanitizeRecipe(stored);
   const out: PublicRecipe = {
@@ -67,36 +75,17 @@ export function buildPublicRecipe(stored: unknown): PublicRecipe {
   };
   if (r.ingredientSections) out.ingredientSections = r.ingredientSections;
   if (r.sourceUrl) out.sourceUrl = r.sourceUrl;
-  if (r.coverImage) out.coverImage = r.coverImage;
-  if (r.originalImage && IMAGE_DATA_URL.test(r.originalImage)) {
-    out.originalImage = r.originalImage;
-    const pages = Math.min(MAX_PAGES, Math.floor(Number((stored as { pageCount?: unknown }).pageCount)));
-    if (pages > 1) out.pageCount = pages;
-  }
+  if (r.coverImage && !coverMayBePagePhoto(stored as Record<string, unknown>)) out.coverImage = r.coverImage;
   return out;
 }
 
-/** The response body for a stored copy, rebuilt so nothing outside the allow-list is ever served. */
-export function publicView(doc: unknown): PublicRecipe | null {
-  if (!doc || typeof doc !== 'object') return null;
+/** The response body for a stored recipe, or null when it can't be shown. */
+export function publicView(stored: unknown): PublicRecipe | null {
   try {
-    return buildPublicRecipe((doc as { recipe?: unknown }).recipe);
+    return buildPublicRecipe(stored);
   } catch {
     return null;
   }
-}
-
-/** The page number asked for, if it is one of the copy's pages 2..N; page 1 is `originalImage`. */
-export function publicPageNumber(value: unknown, pageCount: number | undefined): number | null {
-  if (typeof value !== 'string' || !/^\d$/.test(value)) return null;
-  const n = Number(value);
-  return n >= 2 && n <= (pageCount ?? 1) ? n : null;
-}
-
-/** A stored page's image, or null when it isn't one. */
-export function publicPageImage(doc: unknown): string | null {
-  const dataUrl = (doc as { dataUrl?: unknown } | undefined)?.dataUrl;
-  return typeof dataUrl === 'string' && IMAGE_DATA_URL.test(dataUrl) ? dataUrl : null;
 }
 
 /**

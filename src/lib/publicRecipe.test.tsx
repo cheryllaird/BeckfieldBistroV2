@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchPublicRecipe, publicLinkUrl, publicTokenOf } from './publicRecipe';
+import { coverMayBePagePhoto, fetchPublicRecipe, publicLinkUrl, publicTokenOf } from './publicRecipe';
 
 const ok = (recipe: unknown) => vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ recipe }), { status: 200 }));
 const base = { title: 'Soup', source: 'BBC', servings: 2, prepTime: '', totalTime: '', ingredients: [], steps: ['Stir'] };
@@ -14,6 +14,18 @@ describe('public link paths', () => {
     expect(publicTokenOf('/r/')).toBeNull();
     expect(publicTokenOf('/r/a/b')).toBeNull();
     expect(publicTokenOf('/recipes/abc')).toBeNull();
+  });
+});
+
+describe('coverMayBePagePhoto', () => {
+  it('is an uploaded cover not known to be something else', () => {
+    const upload = { coverImage: 'data:image/jpeg;base64,c' };
+    expect(coverMayBePagePhoto(upload)).toBe(true);
+    expect(coverMayBePagePhoto({ ...upload, importMeta: { method: 'photo' } })).toBe(true);
+    expect(coverMayBePagePhoto({ ...upload, importMeta: { method: 'photo' }, coverReplaced: true })).toBe(false);
+    expect(coverMayBePagePhoto({ ...upload, importMeta: { method: 'manual' } })).toBe(false);
+    expect(coverMayBePagePhoto({ coverImage: 'https://example.com/a.jpg' })).toBe(false);
+    expect(coverMayBePagePhoto({})).toBe(false);
   });
 });
 

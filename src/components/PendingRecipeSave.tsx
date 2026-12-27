@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { scopeOf, useStore } from '../store';
 import { needsTermsAcceptance } from '../lib/legal';
 import { clearPendingSave, getPendingSave } from '../lib/pendingSave';
-import { fetchPublicPages, fetchPublicRecipe } from '../lib/publicRecipe';
+import { fetchPublicRecipe } from '../lib/publicRecipe';
 import { Button } from './ui/Button';
 
 type State =
@@ -37,12 +37,12 @@ export function PendingRecipeSave() {
   const running = useRef(false);
 
   const save = useCallback(async () => {
-    const token = getPendingSave();
-    if (!token || running.current) return;
+    const pending = getPendingSave();
+    if (!pending || running.current) return;
     running.current = true;
     setState({ kind: 'saving' });
     try {
-      const result = await fetchPublicRecipe(token);
+      const result = await fetchPublicRecipe(pending.token);
       if (result.status === 'offline' || result.status === 'error') {
         setState({ kind: 'retry' });
         return;
@@ -52,17 +52,8 @@ export function PendingRecipeSave() {
         setState({ kind: 'gone' });
         return;
       }
-      const pages = await fetchPublicPages(token, result.recipe.pageCount);
-      // A page that failed to load can be had by trying again; one that isn't there can't.
-      if (pages.includes(undefined)) {
-        setState({ kind: 'retry' });
-        return;
-      }
       clearPendingSave();
-      const { id, bistro, alreadyThere } = await savePublicRecipe(
-        result.recipe,
-        pages.filter((p) => typeof p === 'string'),
-      );
+      const { id, bistro, alreadyThere } = await savePublicRecipe(result.recipe);
       setState({ kind: 'saved', title: result.recipe.title, bistro, alreadyThere });
       navigate(`/recipes/${id}`);
     } catch {

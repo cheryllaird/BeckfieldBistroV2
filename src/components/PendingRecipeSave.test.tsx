@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEGAL } from '../lib/legal';
 import { getPendingSave, setPendingSave } from '../lib/pendingSave';
-import { fetchPublicPages, fetchPublicRecipe } from '../lib/publicRecipe';
+import { fetchPublicRecipe } from '../lib/publicRecipe';
 import { useStore } from '../store';
 import type { Bistro } from '../types';
 import { PendingRecipeSave } from './PendingRecipeSave';
@@ -41,7 +41,6 @@ beforeEach(() => {
     bistros: { u1: bistro('u1', "Cook's Bistro") },
   });
   vi.mocked(fetchPublicRecipe).mockResolvedValue({ status: 'ok', recipe });
-  vi.mocked(fetchPublicPages).mockResolvedValue([]);
 });
 
 describe('PendingRecipeSave', () => {
@@ -52,7 +51,7 @@ describe('PendingRecipeSave', () => {
   });
 
   it('adds the recipe once, says where, and opens it', async () => {
-    setPendingSave('tok');
+    setPendingSave({ token: 'tok', title: 'Soup' });
     open();
     expect(await screen.findByText(/was added to/)).toHaveTextContent("Soup was added to Cook's Bistro.");
     const { recipes } = useStore.getState();
@@ -62,7 +61,7 @@ describe('PendingRecipeSave', () => {
   });
 
   it('waits for the Terms and for the default bistro to open', async () => {
-    setPendingSave('tok');
+    setPendingSave({ token: 'tok', title: 'Soup' });
     useStore.setState({ termsAcceptedVersion: undefined, defaultBistroId: 'b2' });
     open();
     expect(fetchPublicRecipe).not.toHaveBeenCalled();
@@ -73,28 +72,15 @@ describe('PendingRecipeSave', () => {
   });
 
   it('keeps the recipe for another try when the network fails', async () => {
-    setPendingSave('tok');
+    setPendingSave({ token: 'tok', title: 'Soup' });
     vi.mocked(fetchPublicRecipe).mockResolvedValueOnce({ status: 'offline' });
     open();
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/was added to/)).toBeInTheDocument();
   });
 
-  it('keeps every original page photo, and waits for them all', async () => {
-    setPendingSave('tok');
-    const photo = { ...recipe, originalImage: 'data:image/png;base64,p1', pageCount: 3 };
-    vi.mocked(fetchPublicRecipe).mockResolvedValue({ status: 'ok', recipe: photo });
-    vi.mocked(fetchPublicPages).mockResolvedValueOnce(['p2', undefined]).mockResolvedValueOnce(['p2', 'p3']);
-    open();
-    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    await screen.findByText(/was added to/);
-    const { recipes, recipePages } = useStore.getState();
-    expect(recipes[0]).toMatchObject({ originalImage: photo.originalImage, pageCount: 3 });
-    expect(recipePages[recipes[0].id]).toEqual(['p2', 'p3']);
-  });
-
   it('says so when the link has been stopped, and forgets it', async () => {
-    setPendingSave('tok');
+    setPendingSave({ token: 'tok', title: 'Soup' });
     vi.mocked(fetchPublicRecipe).mockResolvedValueOnce({ status: 'not-found' });
     open();
     expect(await screen.findByText(/no longer being shared/)).toBeInTheDocument();
@@ -103,7 +89,7 @@ describe('PendingRecipeSave', () => {
   });
 
   it('forgets an unfinished save after a day', () => {
-    setPendingSave('tok', Date.now() - 25 * 60 * 60 * 1000);
+    setPendingSave({ token: 'tok', title: 'Soup' }, Date.now() - 25 * 60 * 60 * 1000);
     expect(getPendingSave()).toBeNull();
   });
 });

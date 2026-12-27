@@ -1,27 +1,27 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPendingSave } from '../../lib/pendingSave';
 import type { PublicRecipe } from '../../types';
 
 // The page is opened by people without an account, so App must route /r/<token>
-// before any sign-in gate and nothing may touch Firebase. lib/firebase is
-// mocked as configured, with every Firebase entry point App and the store use
-// as a spy, so a call would show up here.
-const firebaseAuth = vi.hoisted(() => ({
-  onAuthStateChanged: vi.fn(() => () => {}),
+// before any sign-in gate and never even load lib/firebase: loading the SDK is
+// enough to make a phone contact Google. The mock records whether it was loaded.
+const firebase = vi.hoisted(() => ({ loaded: false }));
+vi.mock('../../lib/firebase', () => {
+  firebase.loaded = true;
+  return { auth: {}, db: {}, firebaseConfigured: true, googleProvider: {} };
+});
+vi.mock('firebase/auth', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  onAuthStateChanged: vi.fn((_auth: unknown, cb: (user: null) => void) => { cb(null); return () => {}; }),
   getRedirectResult: vi.fn(async () => null),
-  signOut: vi.fn(),
 }));
-vi.mock('firebase/auth', async (importOriginal) => ({ ...(await importOriginal<object>()), ...firebaseAuth }));
-vi.mock('../../lib/firebase', () => ({ auth: {}, db: {}, firebaseConfigured: true, googleProvider: {} }));
 vi.mock('../../lib/firestore');
 vi.mock('../../lib/idbStorage');
 vi.mock('../../lib/connectivity', () => ({ startConnectivityManager: vi.fn(() => () => {}) }));
 
-const firestore = await import('../../lib/firestore');
-const { startConnectivityManager } = await import('../../lib/connectivity');
 const { default: App } = await import('../../App');
 
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
@@ -54,7 +54,21 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('public recipe page', () => {
+  // First, while no other test has opened the app itself.
+  it('makes one plain request to the API and never loads Firebase', async () => {
+    respond(200, { recipe });
+    open();
+    await screen.findByRole('heading', { name: 'Leek and potato soup' });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`/api/public-recipe?token=${TOKEN}`);
+    expect(vi.mocked(fetch).mock.calls[0][1]).toBeUndefined(); // no Authorization header
+    expect(firebase.loaded).toBe(false);
+  });
+
   it('shows the shared recipe, signed out, with the badge and source, laid out as in the app', async () => {
     respond(200, { recipe });
     open();
@@ -72,22 +86,6 @@ describe('public recipe page', () => {
     expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
   });
 
-  it('makes one plain request to the API and no Firebase calls', async () => {
-    respond(200, { recipe });
-    open();
-    await screen.findByRole('heading', { name: 'Leek and potato soup' });
-
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`/api/public-recipe?token=${TOKEN}`);
-    expect(vi.mocked(fetch).mock.calls[0][1]).toBeUndefined(); // no Authorization header
-    expect(firebaseAuth.onAuthStateChanged).not.toHaveBeenCalled();
-    expect(firebaseAuth.getRedirectResult).not.toHaveBeenCalled();
-    expect(startConnectivityManager).not.toHaveBeenCalled();
-    for (const fn of Object.values(firestore)) {
-      if (vi.isMockFunction(fn)) expect(fn).not.toHaveBeenCalled();
-    }
-  });
-
   it('shows a cover from another website without a referrer, and hides it if it fails', async () => {
     respond(200, { recipe: { ...recipe, coverImage: 'https://elsewhere.example/a.jpg' } });
     open();
@@ -100,30 +98,44 @@ describe('public recipe page', () => {
     expect(document.querySelector('article img')).toBeNull();
   });
 
-  it('opens every page of the original photo, fetching later pages only then', async () => {
-    respond(200, { recipe: { ...recipe, originalImage: 'data:image/png;base64,p1', pageCount: 2 } });
-    open();
-    const view = await screen.findByRole('button', { name: 'View original image' });
-    expect(fetch).toHaveBeenCalledTimes(1);
-
-    respond(200, { page: 'data:image/png;base64,p2' });
-    await userEvent.click(view);
-    expect(vi.mocked(fetch).mock.lastCall![0]).toBe(`/api/public-recipe?token=${TOKEN}&page=2`);
-    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    expect(await screen.findByRole('img', { name: 'Original image, page 2 of 2' })).toHaveAttribute('src', 'data:image/png;base64,p2');
-  });
-
-  it('remembers the recipe and opens the app when a visitor saves it', async () => {
+  it('takes a visitor who saves it straight to a sign-in page that names the recipe', async () => {
+    await import('../../AuthenticatedApp'); // so the wait below isn't for the module to compile
     respond(200, { recipe });
     open();
     const save = await screen.findByRole('button', { name: 'Save this recipe' });
-    expect(screen.getByText(/Join or sign in, and we'll add it for you/)).toBeInTheDocument();
     expect(getPendingSave()).toBeNull(); // opening the link alone saves nothing
 
     await userEvent.click(save);
-    expect(getPendingSave()).toBe(TOKEN);
-    expect(screen.queryByText('Shared from Beckfield Bistro')).not.toBeInTheDocument();
+    expect(getPendingSave()).toEqual({ token: TOKEN, title: recipe.title });
+    // Well inside the 2.2 s the splash would take.
+    expect(await screen.findByRole('heading', { name: 'Sign in to save “Leek and potato soup”' })).toBeInTheDocument();
+    expect(screen.queryByText('Entering the Bistro...')).not.toBeInTheDocument();
+
+    // Going back drops the save: only another tap on Save asks for it again.
+    respond(200, { recipe });
+    await userEvent.click(screen.getByRole('link', { name: 'Back to the recipe' }));
+    expect(await screen.findByRole('button', { name: 'Save this recipe' })).toBeInTheDocument();
+    expect(getPendingSave()).toBeNull();
+  });
+
+  it("sends a visitor in another app's browser to their own before signing in", async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone AppleWebKit Mobile/15E148 Instagram 389.0');
+    respond(200, { recipe });
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Save this recipe' }));
+    expect(screen.getByRole('dialog', { name: 'Open in your browser to save' })).toBeInTheDocument();
+    expect(getPendingSave()).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try signing in here anyway' }));
+    expect(getPendingSave()).toEqual({ token: TOKEN, title: recipe.title });
+  });
+
+  it('links to the policies and a way to report the recipe', async () => {
+    respond(200, { recipe });
+    open();
+    expect(await screen.findByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
+    expect(screen.getByRole('link', { name: 'Copyright' })).toHaveAttribute('href', '/copyright');
+    expect(screen.getByRole('link', { name: 'Report this recipe' })).toHaveAttribute('href', expect.stringMatching(/^mailto:\S+\?subject=Report%20a/));
   });
 
   it('offers "Add to my bistro" on a device that is signed in', async () => {
@@ -131,7 +143,7 @@ describe('public recipe page', () => {
     respond(200, { recipe });
     open();
     expect(await screen.findByRole('button', { name: 'Add to my bistro' })).toBeInTheDocument();
-    expect(screen.queryByText(/Join or sign in/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Join free or sign in/)).not.toBeInTheDocument();
   });
 
   it('says the link does not work for an unknown or stopped link', async () => {

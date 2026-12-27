@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { BookmarkPlus, WifiOff } from 'lucide-react';
 import { fetchPublicRecipe, type PublicRecipeResult } from '../../lib/publicRecipe';
 import { setPendingSave } from '../../lib/pendingSave';
+import { isInAppBrowser } from '../../lib/inAppBrowser';
 import { hadSession } from '../../lib/sessionHint';
 import { RecipeCover } from '../../components/recipe/RecipeCover';
 import { RecipeTabs } from '../../components/recipe/RecipeTabs';
@@ -10,12 +11,14 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { FloatingActions, FloatingPill } from '../../components/ui/FloatingActions';
 import type { PublicRecipe } from '../../types';
-import { OriginalPhotosButton } from './OriginalPhotosButton';
+import { PublicFooter } from './PublicFooter';
+import { OpenInBrowserModal } from './OpenInBrowserModal';
 
 // /r/<token>: a recipe someone shared by public link (ADR 0028). Rendered
 // before any sign-in gate (see App.tsx) and must never call Firebase or the
-// store: the only requests are the plain GETs in lib/publicRecipe. The recipe looks
-// as it does in the app, built from the same components.
+// store, nor import anything that does: the only request is the plain GET in
+// lib/publicRecipe. The recipe looks as it does in the app, built from the same
+// components.
 
 function useNoIndex(title: string) {
   useEffect(() => {
@@ -62,23 +65,23 @@ function RecipeView({ recipe, token }: { recipe: PublicRecipe; token: string }) 
   // Only picks the wording: the app itself checks who is signed in.
   const [member] = useState(hadSession);
 
-  const save = () => {
-    setPendingSave(token);
+  const [mustLeaveApp, setMustLeaveApp] = useState(false);
+
+  const signIn = () => {
+    setPendingSave({ token, title: recipe.title });
     navigate('/');
   };
+  // Stop here rather than on the sign-in page: "Open in browser" keeps this page's address.
+  const save = () => (!member && isInAppBrowser() ? setMustLeaveApp(true) : signIn());
 
   return (
     <article className="flex-1 flex flex-col">
-      <RecipeCover recipe={recipe} noReferrer>
-        {recipe.originalImage && (
-          <OriginalPhotosButton token={token} firstPage={recipe.originalImage} pageCount={recipe.pageCount ?? 1} />
-        )}
-      </RecipeCover>
+      <RecipeCover recipe={recipe} noReferrer />
       <RecipeTabs recipe={recipe} servings={servings} setServings={setServings} />
       {!member && (
         <p className="mt-8 rounded-2xl bg-white border border-slate-100 shadow-sm p-5 text-sm text-slate-600 text-center">
           Save this recipe to your own Beckfield Bistro, then plan meals and make shopping lists from it.
-          Join or sign in, and we'll add it for you.
+          Join free or sign in, and we'll add it for you.
         </p>
       )}
       <FloatingActions aboveNav={false}>
@@ -87,11 +90,12 @@ function RecipeView({ recipe, token }: { recipe: PublicRecipe; token: string }) 
           {member ? 'Add to my bistro' : 'Save this recipe'}
         </FloatingPill>
       </FloatingActions>
+      {mustLeaveApp && <OpenInBrowserModal onClose={() => setMustLeaveApp(false)} onContinue={signIn} />}
     </article>
   );
 }
 
-export function PublicRecipePage({ token }: { token: string }) {
+export default function PublicRecipePage({ token }: { token: string }) {
   const [result, setResult] = useState<PublicRecipeResult | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -133,9 +137,8 @@ export function PublicRecipePage({ token }: { token: string }) {
         )}
         {result?.status === 'error' && <Message onRetry={retry}>Couldn't load this recipe. Try again in a moment.</Message>}
         {result && result.status !== 'ok' && <JoinCard />}
+        {result && <PublicFooter reportable={result.status === 'ok'} />}
       </main>
     </div>
   );
 }
-
-export default PublicRecipePage;

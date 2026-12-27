@@ -41,7 +41,9 @@ describe('ErrorBoundary', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong');
-    expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ message: 'render exploded' }), 'render');
+    await vi.waitFor(() =>
+      expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ message: 'render exploded' }), 'render'),
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
     expect(reload).toHaveBeenCalled();

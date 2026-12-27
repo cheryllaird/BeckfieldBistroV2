@@ -29,6 +29,13 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-27: "Makes no Firebase calls" was tested with mocks, so a real one went unnoticed
+- **Status:** fixed in this PR (`PublicRecipe.test.tsx` fails if `lib/firebase` is loaded at all)
+- **Who:** agent (review follow-up on PR #305)
+- **Task:** checking that the signed-out recipe page never contacts Firebase
+- **Friction:** the tests spied on the Firebase functions our code calls, and passed. In a real mobile browser the page still requested `apis.google.com`, because `getAuth()` starts its sign-in iframe on phones and Safari as soon as the module loads. It only showed up when running the page with Firebase configured (fake keys) and a phone user agent.
+- **Suggested fix:** to prove a page doesn't use an SDK, assert that its module is never loaded, and check once in the browser with the config present.
+
 ### 2026-12-14: A client test named .test.ts silently ran without the DOM or test setup
 - **Status:** open
 - **Who:** agent (build-ready, #202)

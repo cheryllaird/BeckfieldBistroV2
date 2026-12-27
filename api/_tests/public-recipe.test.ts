@@ -5,7 +5,6 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 // A small in-memory Firestore: docs keyed by path, with just the calls
 // public-recipe makes.
 const store = vi.hoisted(() => new Map<string, Record<string, unknown>>());
-const DOC_ID = vi.hoisted(() => Symbol('documentId'));
 
 const fakeDb = vi.hoisted(() => {
   const ref = (path: string) => ({
@@ -17,38 +16,22 @@ const fakeDb = vi.hoisted(() => {
       if (store.has(path)) throw new Error('exists');
       store.set(path, data);
     },
-    update: async (data: Record<string, unknown>) => {
-      if (!store.has(path)) throw new Error('missing');
-      store.set(path, { ...store.get(path), ...data });
-    },
     delete: async () => void store.delete(path),
   });
-  type Filter = [unknown, unknown];
+  type Filter = [string, unknown];
   const query = (path: string, filters: Filter[]) => ({
-    where: (field: unknown, _op: string, value: unknown) => query(path, [...filters, [field, value]]),
+    where: (field: string, _op: string, value: unknown) => query(path, [...filters, [field, value]]),
     select: () => query(path, filters),
-    limit: () => query(path, filters),
     get: async () => {
       const docs = [...store.keys()]
         .filter((k) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes('/'))
-        .filter((k) => filters.every(([f, v]) => (f === DOC_ID ? k.split('/').pop() === v : store.get(k)?.[f as string] === v)))
+        .filter((k) => filters.every(([f, v]) => store.get(k)?.[f] === v))
         .map((k) => ({ id: ref(k).id, ref: ref(k), data: () => store.get(k)! }));
       return { docs, empty: docs.length === 0, size: docs.length };
     },
   });
   const col = (path: string) => ({ doc: (id: string) => ref(`${path}/${id}`), ...query(path, []) });
-  type Ref = ReturnType<typeof ref>;
-  // Applies the field mask, as Firestore does.
-  const getAll = async (r: Ref, { fieldMask }: { fieldMask: string[] }) => {
-    const all = store.get(r.path);
-    const data: Record<string, unknown> = {};
-    for (const field of all ? fieldMask : []) {
-      const [top, sub] = field.split('.');
-      data[top] = sub ? { [sub]: (all![top] as Record<string, unknown>)?.[sub] } : all![top];
-    }
-    return [{ exists: !!all, data: () => data }];
-  };
-  return { collection: (name: string) => col(name), getAll };
+  return { collection: (name: string) => col(name) };
 });
 
 const getUser = vi.fn();
@@ -67,7 +50,6 @@ vi.mock('firebase-admin/firestore', () => ({
     if (!admin.ready) throw new Error('The default Firebase app does not exist.');
     return fakeDb;
   },
-  FieldPath: { documentId: () => DOC_ID },
 }));
 
 import handler from '../public-recipe';
@@ -81,6 +63,7 @@ const recipe = {
   sourceUrl: 'https://www.bbc.co.uk/food/soup',
   coverImage: 'data:image/jpeg;base64,/9j/4AAR',
   originalImage: 'data:image/jpeg;base64,/9j/4AAQ',
+  coverReplaced: true,
   servings: 4,
   prepTime: '',
   totalTime: '',
@@ -143,36 +126,27 @@ describe('POST /api/public-recipe', () => {
     expect([...store.keys()].some((k) => k.startsWith('publicRecipes/'))).toBe(false);
   });
 
-  it('stores an allow-listed copy and returns the same link when shared again', async () => {
+  it('stores only where the recipe is, and returns the same link when shared again', async () => {
     const first = await publish();
     expect(first.status).toBe(200);
     const token = first.body.token as string;
     expect(token).toMatch(/^[A-Za-z0-9_-]{32}$/);
 
-    const doc = store.get(`publicRecipes/${token}`)!;
-    expect(doc).toMatchObject({ fromUid: 'u1', bistroId: 'b1', recipeId: 'r1' });
-    const copy = doc.recipe as Record<string, unknown>;
-    expect(copy.originalImage).toBe(recipe.originalImage);
-    expect(copy.coverImage).toBe(recipe.coverImage);
-    expect(copy.userId).toBeUndefined();
+    expect(store.get(`publicRecipes/${token}`)).toEqual({
+      fromUid: 'u1', bistroId: 'b1', recipeId: 'r1', createdAt: expect.any(String),
+    });
 
     // Another member looking it up gets the same link.
     getUser.mockResolvedValue({ uid: 'u2', email: 'other@example.com', name: 'Other' });
     const again = await call('POST', { body: { bistroId: 'b1', recipeId: 'r1' } });
     expect(again.body).toEqual({ token });
+    expect((await publish()).body).toEqual({ token });
   });
 
-  it('updates the copy when shared again, but not when only looked up', async () => {
-    const { body: { token } } = await publish();
-    const title = () => (store.get(`publicRecipes/${token}`)!.recipe as { title: string }).title;
-    store.set('bistros/b1/recipes/r1', { ...recipe, title: 'Better soup' });
-
-    expect((await publish({ create: undefined })).body).toEqual({ token });
-    expect(title()).toBe('Soup');
-
-    expect((await publish()).body).toEqual({ token });
-    expect(title()).toBe('Better soup');
-    expect(store.get(`publicRecipes/${token}`)).toMatchObject({ fromUid: 'u1', bistroId: 'b1', recipeId: 'r1' });
+  it("refuses a recipe the link couldn't show", async () => {
+    store.set('bistros/b1/recipes/r1', { ...recipe, title: '' });
+    expect((await publish()).status).toBe(400);
+    expect([...store.keys()].some((k) => k.startsWith('publicRecipes/'))).toBe(false);
   });
 
   it("says so when the recipe hasn't reached the server", async () => {
@@ -185,7 +159,7 @@ describe('POST /api/public-recipe', () => {
 });
 
 describe('GET /api/public-recipe', () => {
-  it('serves the copy to anyone, without signing in, never with the sharer', async () => {
+  it('serves the recipe to anyone, without signing in, never with the sharer', async () => {
     const { body: { token } } = await publish();
     getUser.mockClear();
 
@@ -205,19 +179,23 @@ describe('GET /api/public-recipe', () => {
     expect((await call('GET', { query: { token } })).status).toBe(200);
   });
 
-  it("serves a photo import's later pages, but nothing the copy doesn't count", async () => {
-    store.set('bistros/b1/recipes/r1', { ...recipe, pageCount: 2 });
-    store.set('bistros/b1/recipes/r1/pages/2', { n: 2, dataUrl: 'data:image/jpeg;base64,AAAA' });
-    store.set('bistros/b1/recipes/r1/pages/3', { n: 3, dataUrl: 'data:image/jpeg;base64,BBBB' });
+  it('shows edits straight away, without sharing again', async () => {
     const { body: { token } } = await publish();
-    const page = (n: string, t = token) => call('GET', { query: { token: t, page: n } });
+    store.set('bistros/b1/recipes/r1', { ...recipe, title: 'Better soup' });
+    expect((await call('GET', { query: { token } })).body.recipe.title).toBe('Better soup');
+  });
 
-    expect(await page('2')).toMatchObject({ status: 200, body: { page: 'data:image/jpeg;base64,AAAA' } });
-    for (const r of [await page('3'), await page('1'), await page('x'), await page('2', 'A'.repeat(32))]) {
-      expect(r).toMatchObject({ status: 404, body: { error: 'Not found' } });
-    }
-    await call('DELETE', { query: { bistroId: 'b1', recipeId: 'r1' } });
-    expect((await page('2')).status).toBe(404);
+  it('never serves the photos of the original page, even when one is still the cover', async () => {
+    const { body: { token } } = await publish();
+    const get = async () => (await call('GET', { query: { token } })).body.recipe;
+    expect(await get()).toMatchObject({ coverImage: recipe.coverImage });
+    expect(await get()).not.toHaveProperty('originalImage');
+
+    store.set('bistros/b1/recipes/r1', { ...recipe, coverReplaced: undefined, pageCount: 2 });
+    store.set('bistros/b1/recipes/r1/pages/2', { n: 2, dataUrl: 'data:image/jpeg;base64,AAAA' });
+    expect(JSON.stringify(await get())).not.toContain('data:image');
+    const page = await call('GET', { query: { token, page: '2' } });
+    expect(JSON.stringify(page.body)).not.toContain('data:image');
   });
 
   it('answers unknown, malformed and stopped links with the same 404', async () => {
@@ -235,7 +213,7 @@ describe('GET /api/public-recipe', () => {
     }
   });
 
-  it('stops serving, and drops the copy, once the recipe is deleted', async () => {
+  it('stops serving, and drops the link, once the recipe is deleted', async () => {
     const { body: { token } } = await publish();
     store.delete('bistros/b1/recipes/r1');
 
