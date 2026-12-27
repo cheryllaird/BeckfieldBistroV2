@@ -33,7 +33,8 @@ text and images from websites), and the Terms promised that shared content stays
   `includeFiles`) with the recipe's title, servings, time and cover as escaped `og:` tags. Any
   failure, and any unknown or stopped link, gets the plain page, and the app takes it from there.
   A preview image can't be a data URL, so `api/public-recipe-image.ts` serves an uploaded cover
-  re-encoded as a 1200×630 JPEG. Both are signed-out and read through the same `loadPublicRecipe`,
+  re-encoded as a 1200×630 JPEG. It decodes only photo formats, whatever the data URL claims: an
+  SVG can take minutes to draw. Both are signed-out and read through the same `loadPublicRecipe`,
   so a cover withheld from the page is withheld here too, and the card shows the logo. They are
   cached at the edge for 60 seconds, so a stopped link's preview ends within about a minute. The
   service worker leaves `/r/` to the network.
@@ -87,6 +88,10 @@ text and images from websites), and the Terms promised that shared content stays
   route is deleting `publicRecipes/{token}`.
 - Each view costs four Firestore reads: two for the page and two for the recipe it then fetches.
 - `/r/` pages wait on a function, and need the network even with the app installed.
+- A preview card shows a title and image the sharer chose, under the app's name. "Report this
+  recipe" and deleting the link are the remedies.
+- Adding a query string gets round the edge cache, leaving only the per-instance rate limit; a
+  Vercel firewall rule on `/r/*` and `/api/public-recipe*` would be the stronger limit.
 - Chat apps keep their own copy of a preview: stopping a link or editing the recipe doesn't change
   messages already sent.
 - The rate limit is per function instance and best-effort; a determined scraper still needs a

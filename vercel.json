@@ -41,6 +41,9 @@
     "api/public-recipe-page.ts": {
       "includeFiles": "dist/index.html"
     },
+    "api/public-recipe-image.ts": {
+      "maxDuration": 10
+    },
     "api/migrate-bistro.ts": {
       "maxDuration": 60
     },

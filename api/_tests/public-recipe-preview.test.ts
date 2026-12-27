@@ -78,6 +78,19 @@ describe('GET /api/public-recipe-image', () => {
     expect(await sharp(r.body as Buffer).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
   });
 
+  it('decodes every photo format a cover can be, but never an SVG claiming to be one', async () => {
+    const serve = (type: string, bytes: Buffer) => {
+      store.set('bistros/b1/recipes/r1', { ...recipe, coverReplaced: true, coverImage: `data:image/${type};base64,${bytes.toString('base64')}` });
+      return call(image, TOKEN);
+    };
+    for (const type of ['png', 'jpeg', 'webp', 'gif'] as const) {
+      const bytes = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#c33' } }).toFormat(type).toBuffer();
+      expect((await serve(type, bytes)).status, type).toBe(200);
+    }
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>';
+    expect((await serve('png', Buffer.from(svg))).status).toBe(404);
+  });
+
   it('gives the same 404 when there is no cover it may show', async () => {
     const show = (fields: object) => store.set('bistros/b1/recipes/r1', { ...recipe, ...fields });
     const cases = [

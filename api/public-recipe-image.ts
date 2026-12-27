@@ -21,6 +21,13 @@ const WIDTH = 1200;
 const HEIGHT = 630;
 const MAX_INPUT_PIXELS = 40_000_000;
 
+// sharp goes by an image's bytes, not the type its data URL claims, and a small
+// SVG can take minutes to draw. Allow only the photo formats a cover can be.
+sharp.block({ operation: ['VipsForeignLoad'] });
+sharp.unblock({
+  operation: ['VipsForeignLoadJpeg', 'VipsForeignLoadPng', 'VipsForeignLoadWebp', 'VipsForeignLoadNsgif'],
+});
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const log = createLogger(req, 'public-recipe-image');
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).json({ error: 'Method not allowed' });
