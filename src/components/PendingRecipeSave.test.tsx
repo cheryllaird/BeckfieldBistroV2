@@ -57,7 +57,8 @@ describe('PendingRecipeSave', () => {
     expect(await screen.findByText(/was added to/)).toHaveTextContent("Soup was added to Cook's Bistro.");
     const { recipes } = useStore.getState();
     expect(recipes).toHaveLength(1);
-    expect(screen.getByText(`Recipe ${recipes[0].id}`)).toBeInTheDocument();
+    // The page opens just after the message shows, so wait for it.
+    expect(await screen.findByText(`Recipe ${recipes[0].id}`)).toBeInTheDocument();
     expect(getPendingSave()).toBeNull();
   });
 

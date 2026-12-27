@@ -73,7 +73,7 @@ import { safePageCount } from '../lib/recipePages';
 import { RecipeSaveRefusedError } from '../lib/recipeSaveErrors';
 import { generateId } from '../lib/utils';
 import { clearPendingSave } from '../lib/pendingSave';
-import { requestPublicLink, revokePublicLink, type PublicLinkResult } from '../lib/publicLinks';
+import { requestPublicLink, revokePublicLink } from '../lib/publicLinks';
 import {
   byUpdatedAt,
   byUpdatedAtISO,
@@ -195,7 +195,8 @@ interface Store extends AppState {
   // Sharing actions
   sendRecipe: (recipe: Recipe, toEmail: string) => Promise<void>;
   /** The recipe's public link (ADR 0028), or a null token when it has none and `create` is false. */
-  getPublicLink: (recipeId: string, create: boolean) => Promise<PublicLinkResult>;
+  /** The token of the recipe's public link, made if there isn't one yet. */
+  getPublicLink: (recipeId: string) => Promise<string>;
   stopPublicLink: (recipeId: string) => Promise<void>;
   /** Copies a recipe from a public link into the open bistro, unless it's already there. */
   savePublicRecipe: (recipe: PublicRecipe) => Promise<{ id: string; bistro: string; alreadyThere: boolean }>;
@@ -1043,10 +1044,10 @@ export const useStore = create<Store>()(
         set({ hasGeminiApiKey });
       },
 
-      getPublicLink: (recipeId, create) => {
+      getPublicLink: (recipeId) => {
         const scope = scopeOf(get());
         if (!scope) return Promise.reject(new Error('Not signed in'));
-        return requestPublicLink(scope, recipeId, create);
+        return requestPublicLink(scope, recipeId);
       },
 
       stopPublicLink: (recipeId) => {

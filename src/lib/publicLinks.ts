@@ -4,8 +4,6 @@ import { authedFetch } from './apiClient';
 // The signed-in side of public recipe links (ADR 0028): a bistro member makes
 // or stops a recipe's link through /api/public-recipe.
 
-export type PublicLinkResult = { token: string | null };
-
 async function call(method: 'POST' | 'DELETE', path: string, body?: unknown): Promise<Response> {
   if (!auth?.currentUser) throw new Error('Not signed in');
   return authedFetch(auth.currentUser, path, {
@@ -15,18 +13,11 @@ async function call(method: 'POST' | 'DELETE', path: string, body?: unknown): Pr
   });
 }
 
-/**
- * The recipe's public link, or a null token when it has none. `create` makes the
- * link if needed; without it nothing is published.
- */
-export async function requestPublicLink(
-  bistroId: string,
-  recipeId: string,
-  create: boolean,
-): Promise<PublicLinkResult> {
-  const res = await call('POST', '/api/public-recipe', { bistroId, recipeId, create });
+/** The token of the recipe's public link, making the link if there isn't one yet. */
+export async function requestPublicLink(bistroId: string, recipeId: string): Promise<string> {
+  const res = await call('POST', '/api/public-recipe', { bistroId, recipeId, create: true });
   const body = (await res.json().catch(() => ({}))) as { token?: string | null; error?: string };
-  if (res.ok && (body.token || (!create && body.token === null))) return { token: body.token };
+  if (res.ok && body.token) return body.token;
   throw new Error(body.error ?? "That didn't go through. Try again.");
 }
 

@@ -19,8 +19,11 @@ text and images from websites), and the Terms promised that shared content stays
 - **A link points at the recipe; it isn't a copy.** `POST /api/public-recipe { bistroId, recipeId,
   create }` (signed in with a verified email, bistro member only) stores
   `publicRecipes/{token}`: `{ fromUid, bistroId, recipeId, createdAt }`. The token is 192 random
-  bits (`publicRecipeRules.ts`). One link per recipe, and only `create: true` makes one: opening
-  the Share dialog just looks it up. The link always shows the recipe as it is now, so a corrected
+  bits (`publicRecipeRules.ts`). One link per recipe. Opening
+  the Share dialog makes it if there is none (the owner's choice, 2026-12-27), so the link is there to
+  see and copy at once; until it is sent, nobody else has the token. After Stop sharing, a new one is
+  made only by asking for it or opening Share again. Without `create: true` the endpoint only looks
+  a link up. The link always shows the recipe as it is now, so a corrected
   quantity reaches everyone who has it. Reuses the 50-a-day quota from `shareRules.ts`.
 - **First unauthenticated handler.** `GET /api/public-recipe?token=` needs no sign-in. It reads the
   link, then the recipe, and returns only fields rebuilt from an allow-list, with
@@ -49,7 +52,7 @@ text and images from websites), and the Terms promised that shared content stays
   it short). A cover hotlinked from another site is
   served; the page loads it with `no-referrer` and hides it if it fails.
 - **Attribution.** `source`/`sourceUrl` are shown; the sharer's name, email and uid never are. By
-  making a link the user confirms, under the Terms, that they have the right to share; there is no
+  making a link, which opening Share does, the user confirms, under the Terms, that they have the right to share; there is no
   tick box (the owner's choice, reversing #202's criterion).
 - **Revocation.** `DELETE /api/public-recipe?bistroId=&recipeId=` lets any bistro member stop
   sharing, after a confirmation, since links already sent stop for good. Deleting a recipe calls it

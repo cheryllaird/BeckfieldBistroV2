@@ -7,7 +7,7 @@ import { makeIngredient, makePantryItem, makeRecipe, makeShoppingItem } from '..
 vi.mock('../lib/firestore');
 vi.mock('../lib/idbStorage');
 vi.mock('../lib/publicLinks', () => ({
-  requestPublicLink: vi.fn(async () => ({ token: 't' })),
+  requestPublicLink: vi.fn(async () => 't'),
   revokePublicLink: vi.fn(async () => {}),
 }));
 
