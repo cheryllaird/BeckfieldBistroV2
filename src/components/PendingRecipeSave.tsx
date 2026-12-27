@@ -84,7 +84,7 @@ export function PendingRecipeSave() {
   };
 
   return (
-    <div className="max-w-md mx-auto w-full px-4 pt-3">
+    <div className="max-w-md mx-auto w-full p-4">
       <div role="status" className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-xl p-3">
         <p className="flex-1 text-sm text-slate-700">
           {state.kind === 'saving' && 'Adding the shared recipe…'}
