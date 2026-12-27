@@ -27,11 +27,11 @@ beforeEach(() => {
 });
 
 describe('Share', () => {
-  it('publishes only when the user taps Create link', async () => {
+  it('publishes only when the user taps Copy link, which makes the link and copies it', async () => {
     getPublicLink.mockImplementation(async (_id: string, create: boolean) => ({ token: create ? TOKEN : null }));
     await openPublicLink();
 
-    const create = await screen.findByRole('button', { name: /Create link/ });
+    const create = await screen.findByRole('button', { name: 'Copy link' });
     expect(screen.getByText('Visible to anyone with the link.')).toBeInTheDocument();
     expect(getPublicLink).toHaveBeenCalledWith('r1', false);
     expect(getPublicLink).toHaveBeenCalledTimes(1);
@@ -71,15 +71,28 @@ describe('Share', () => {
     expect(screen.getByRole('button', { name: /Copied/ })).toBeInTheDocument();
   });
 
-  it("doesn't call a new link copied because the stopped one was", async () => {
+  it("copies the new link, not the stopped one, after sharing again", async () => {
     vi.stubGlobal('confirm', () => true);
     getPublicLink.mockResolvedValueOnce({ token: TOKEN }).mockResolvedValueOnce({ token: TOKEN.toUpperCase() });
     const user = userEvent.setup();
     await openPublicLink();
     await user.click(await screen.findByRole('button', { name: 'Copy link' }));
-    await user.click(await screen.findByRole('button', { name: 'Copied' }).then(() => screen.getByRole('button', { name: 'Stop sharing' })));
-    await user.click(await screen.findByRole('button', { name: 'Create link' }));
-    expect(await screen.findByLabelText('Public link')).toHaveValue(`${window.location.origin}/r/${TOKEN.toUpperCase()}`);
+    await screen.findByRole('button', { name: 'Copied' });
+    await user.click(screen.getByRole('button', { name: 'Stop sharing' }));
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
+    await screen.findByRole('button', { name: 'Copied' });
+    expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/r/${TOKEN.toUpperCase()}`);
+  });
+
+  it('still shows the new link when the browser refuses to copy it', async () => {
+    getPublicLink.mockImplementation(async (_id: string, create: boolean) => ({ token: create ? TOKEN : null }));
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'write').mockRejectedValue(new Error('denied'));
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+    await openPublicLink();
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
+    expect(await screen.findByText(/Couldn't copy the link/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Public link')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
   });
 
@@ -107,10 +120,12 @@ describe('Share', () => {
     });
     const url = `${window.location.origin}/r/${TOKEN}`;
 
-    it('makes the link and opens the share sheet in one tap', async () => {
+    it('offers Share and Copy link from the start; Share makes the link and opens the share sheet', async () => {
       getPublicLink.mockImplementation(async (_id: string, create: boolean) => ({ token: create ? TOKEN : null }));
       await openPublicLink();
-      await userEvent.click(await screen.findByRole('button', { name: 'Share link' }));
+      expect(await screen.findByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+      expect(getPublicLink).not.toHaveBeenCalledWith('r1', true);
+      await userEvent.click(screen.getByRole('button', { name: 'Share' }));
       expect(share).toHaveBeenCalledWith({ title: 'Soup', url });
     });
 

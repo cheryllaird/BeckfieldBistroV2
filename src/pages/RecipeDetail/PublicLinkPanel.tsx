@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Copy, Link2, Share2, WifiOff } from 'lucide-react';
+import { Copy, Share2, WifiOff } from 'lucide-react';
 import type { Recipe } from '../../types';
 import { useStore } from '../../store';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { copyText } from '../../lib/copyText';
 import { publicLinkUrl } from '../../lib/publicRecipe';
 import { Button } from '../../components/ui/Button';
 import type { PublicLinkResult } from '../../lib/publicLinks';
@@ -55,10 +56,29 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
   // tap after the link took a while to make; the Share button is there for both.
   const openShareSheet = (url: string) => navigator.share({ title: recipe.title, url }).catch(() => {});
 
-  const create = () => run(async () => {
-    const next = stateOf(await getPublicLink(recipe.id, true));
-    setState(next);
-    if (canShare && next.kind === 'link') void openShareSheet(next.url);
+  // The recipe's link, made on the first tap of Share or Copy link.
+  const getUrl = async (): Promise<string> => {
+    if (state.kind === 'link') return state.url;
+    const { token } = await getPublicLink(recipe.id, true);
+    if (!token) throw new Error("That didn't go through. Try again.");
+    const url = publicLinkUrl(token);
+    setState({ kind: 'link', url });
+    return url;
+  };
+
+  const share = () => run(async () => void openShareSheet(await getUrl()));
+
+  const copy = () => run(async () => {
+    const pending = getUrl();
+    const copying = copyText(pending);
+    copying.catch(() => {}); // handled below, once the link itself is known to exist
+    const url = await pending;
+    try {
+      await copying;
+    } catch {
+      throw new Error("Couldn't copy the link. Tap Copy link to try again.");
+    }
+    setCopiedUrl(url);
   });
 
   const stop = () => {
@@ -81,21 +101,16 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
     return <p className="text-sm text-slate-500 py-3">Checking for a link…</p>;
   }
 
-  if (state.kind === 'link') {
-    const url = state.url;
-    const copy = () => run(async () => {
-      await navigator.clipboard.writeText(url);
-      setCopiedUrl(url);
-    });
-    const share = () => {
-      setError('');
-      void openShareSheet(url);
-    };
-    return (
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-slate-600">
-          Visible to anyone with the link.
-        </p>
+  const url = state.kind === 'link' ? state.url : null;
+  return (
+    <div className="flex flex-col gap-3">
+      {state.kind === 'stopped' && (
+        <p role="status" className="text-sm text-slate-700">Stopped sharing. The old link no longer works.</p>
+      )}
+      <p className="text-sm text-slate-600">
+        {busy && !url ? 'Creating the link…' : 'Visible to anyone with the link.'}
+      </p>
+      {url && (
         <input
           readOnly
           value={url}
@@ -103,31 +118,16 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
           onFocus={(e) => e.target.select()}
           className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 bg-slate-50"
         />
-        <div className="flex gap-2">
-          {canShare && (
-            <Button fullWidth onClick={share}><Share2 size={14} /> Share</Button>
-          )}
-          <Button variant={canShare ? 'secondary' : 'primary'} fullWidth onClick={copy} disabled={busy}>
-            <Copy size={14} /> {copiedUrl === url ? 'Copied' : 'Copy link'}
-          </Button>
-        </div>
-        <Button variant="ghost" fullWidth onClick={stop} disabled={busy}>Stop sharing</Button>
-        {error && <p className="text-xs text-red-500">{error}</p>}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {state.kind === 'stopped' && (
-        <p role="status" className="text-sm text-slate-700">Stopped sharing. The old link no longer works.</p>
       )}
-      <p className="text-sm text-slate-600">
-        Visible to anyone with the link.
-      </p>
-      <Button fullWidth onClick={create} disabled={busy}>
-        {canShare ? <Share2 size={14} /> : <Link2 size={14} />} {busy ? 'Creating…' : canShare ? 'Share link' : 'Create link'}
-      </Button>
+      <div className="flex gap-2">
+        {canShare && (
+          <Button fullWidth onClick={share} disabled={busy}><Share2 size={14} /> Share</Button>
+        )}
+        <Button variant={canShare ? 'secondary' : 'primary'} fullWidth onClick={copy} disabled={busy}>
+          <Copy size={14} /> {url && copiedUrl === url ? 'Copied' : 'Copy link'}
+        </Button>
+      </div>
+      {url && <Button variant="ghost" fullWidth onClick={stop} disabled={busy}>Stop sharing</Button>}
       {error && <p className="text-xs text-red-500">{error}</p>}
     </div>
   );

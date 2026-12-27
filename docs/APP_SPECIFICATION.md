@@ -510,6 +510,8 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
   account, sent with the phone's share sheet or copied. There is no email option here; sending by
   email is for several recipes at once, from the library (above). Sharing the same recipe again
   keeps the same link. The Terms, not a tick box, cover the right to share: making a link confirms it.
+- Share and Copy link are both there from the start. The first tap on either makes the link; opening
+  Share publishes nothing.
 - The link always shows the recipe as it is now: edits appear without sharing again.
 - The page shows the recipe as the app does: title over the cover, Ingredients and Method tabs,
   adjustable servings. Editing and planning aren't there. It is marked "Shared from Beckfield
