@@ -21,6 +21,8 @@ export interface Logger {
   error(msg: string, err?: unknown, fields?: LogFields): void;
   /** Tags later lines with the caller's hashed uid and redacts the raw values. */
   setUser(uid: string, email?: string): void;
+  /** Removes this exact value from later lines, e.g. a public link's token. */
+  redact(value: string): void;
 }
 
 const MAX_FIELD = 2048;
@@ -116,7 +118,10 @@ export function createLogger(req: VercelRequest, endpoint: string): Logger {
       write('error', msg, err === undefined ? fields : { ...describeError(err, redact), ...fields }),
     setUser(uid, email) {
       uidHash = hashUid(uid);
-      redact = [uid, ...(email ? [email] : [])];
+      redact = [...redact, uid, ...(email ? [email] : [])];
+    },
+    redact(value) {
+      redact = [...redact, value];
     },
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { legalPathOf } from './pages';
+import { legalPathOf } from './paths';
 
 describe('legalPathOf', () => {
   it('recognises the legal pages, with or without a trailing slash', () => {

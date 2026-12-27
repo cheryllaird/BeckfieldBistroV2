@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { RecipeForm } from './RecipeForm';
@@ -38,6 +38,29 @@ describe('RecipeForm cover image', () => {
     await user.type(screen.getByPlaceholderText('Paste an image URL…'), 'https://img.example.com/b.jpg');
     await user.click(screen.getByRole('button', { name: 'Save recipe' }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ coverImage: 'https://img.example.com/b.jpg' }));
+  });
+
+  it("notes when a photo import's cover, the page itself, has been replaced (ADR 0028)", async () => {
+    const photoImport = { coverImage: 'data:image/jpeg;base64,page', originalImage: 'data:image/jpeg;base64,orig' };
+    const kept = renderForm(photoImport);
+    await kept.user.click(screen.getByRole('button', { name: 'Save recipe' }));
+    expect(kept.onSave.mock.calls[0][0].coverReplaced).toBeUndefined();
+    cleanup();
+
+    const { onSave, user } = renderForm(photoImport);
+    await user.click(screen.getByRole('button', { name: 'Replace photo / URL' }));
+    await user.click(screen.getByRole('button', { name: /take photo/i }));
+    await user.click(screen.getByRole('button', { name: 'Fake capture' }));
+    await user.click(screen.getByRole('button', { name: 'Fake crop' }));
+    await waitFor(() => expect(screen.getByAltText('Cover preview')).toHaveAttribute('src', expect.stringContaining('cam')));
+    await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+    expect(onSave.mock.calls[0][0].coverReplaced).toBe(true);
+    cleanup();
+
+    // A later edit that leaves the cover alone keeps it.
+    const later = renderForm({ ...photoImport, coverImage: 'data:image/png;base64,dish', coverReplaced: true });
+    await later.user.click(screen.getByRole('button', { name: 'Save recipe' }));
+    expect(later.onSave.mock.calls[0][0].coverReplaced).toBe(true);
   });
 
   it('closes the URL entry with Done and can cancel the choices', async () => {

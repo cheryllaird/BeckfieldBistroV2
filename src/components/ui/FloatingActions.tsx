@@ -14,12 +14,17 @@ export const FLOATING_ACTIONS_BOTTOM = 'bottom-[calc(4.5rem+env(safe-area-inset-
  * animation, which would otherwise break `position: fixed`. Pages that use it
  * need extra bottom padding (`pb-8`) so their last content scrolls clear.
  */
-export function FloatingActions({ children, above }: { children: ReactNode; above?: ReactNode }) {
+export function FloatingActions({ children, above, aboveNav = true }: {
+  children: ReactNode;
+  above?: ReactNode;
+  /** False on a page with no bottom nav (public links), so the row sits near the screen's edge. */
+  aboveNav?: boolean;
+}) {
   return (
     <ModalPortal>
       <div
         data-testid="floating-actions"
-        className={`fixed inset-x-0 ${FLOATING_ACTIONS_BOTTOM} z-40 px-4 flex flex-col items-center gap-2 pointer-events-none`}
+        className={`fixed inset-x-0 ${aboveNav ? FLOATING_ACTIONS_BOTTOM : 'bottom-[calc(1rem+env(safe-area-inset-bottom))]'} z-40 px-4 flex flex-col items-center gap-2 pointer-events-none`}
       >
         {above && <div className="pointer-events-auto w-full max-w-md">{above}</div>}
         <div className="flex justify-center gap-2 w-full max-w-md">{children}</div>

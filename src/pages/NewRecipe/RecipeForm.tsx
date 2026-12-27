@@ -83,6 +83,8 @@ export function RecipeForm({ initial, knownSources, onSave, onCancel, isSaving, 
       totalTime: totalTime.trim(),
       coverImage: coverImage.trim() || undefined,
       originalImage: initial.originalImage,
+      // A photo import's cover is the page itself until the user picks another.
+      coverReplaced: coverImage !== (initial.coverImage ?? '') ? true : initial.coverReplaced,
       sourceUrl: normaliseUrl(sourceUrl) || undefined,
       ingredientSections: filledSections,
       ingredients: flatIngredients,

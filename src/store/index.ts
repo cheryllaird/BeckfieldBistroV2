@@ -70,6 +70,10 @@ import { categoryKey, defaultCategory, defaultShelf } from '../lib/ingredients';
 import { clearUnsentWrites } from '../lib/unsentWrites';
 import { reportError } from '../lib/errorReporting';
 import { safePageCount } from '../lib/recipePages';
+import { RecipeSaveRefusedError } from '../lib/recipeSaveErrors';
+import { generateId } from '../lib/utils';
+import { clearPendingSave } from '../lib/pendingSave';
+import { requestPublicLink, revokePublicLink } from '../lib/publicLinks';
 import {
   byUpdatedAt,
   byUpdatedAtISO,
@@ -85,6 +89,7 @@ import type {
   PantryItem,
   AppState,
   SharedRecipe,
+  PublicRecipe,
   BistroInvite,
   CategoryChange,
   PantryShelf,
@@ -172,7 +177,8 @@ interface Store extends AppState {
   // Auth actions
   signIn: (firebaseUser: FirebaseUser) => void;
   resubscribe: () => void;
-  signOut: () => Promise<void>;
+  /** `expired`: Firebase ended the session, so the same person is about to sign in again. */
+  signOut: (opts?: { expired?: boolean }) => Promise<void>;
   // Permanently deletes the account and its data, then clears this device.
   // Rejects (with nothing deleted) if the confirming sign-in is cancelled.
   deleteAccount: () => Promise<void>;
@@ -188,6 +194,12 @@ interface Store extends AppState {
 
   // Sharing actions
   sendRecipe: (recipe: Recipe, toEmail: string) => Promise<void>;
+  /** The recipe's public link (ADR 0028), or a null token when it has none and `create` is false. */
+  /** The token of the recipe's public link, made if there isn't one yet. */
+  getPublicLink: (recipeId: string) => Promise<string>;
+  stopPublicLink: (recipeId: string) => Promise<void>;
+  /** Copies a recipe from a public link into the open bistro, unless it's already there. */
+  savePublicRecipe: (recipe: PublicRecipe) => Promise<{ id: string; bistro: string; alreadyThere: boolean }>;
   acceptShare: (share: SharedRecipe) => Promise<string>;
   dismissShare: (shareId: string) => Promise<void>;
   acceptAllShares: () => Promise<void>;
@@ -645,6 +657,16 @@ async function runMigration(set: SetState, get: () => Store) {
 }
 
 
+/** Same title and method; with no method to go by, the same ingredients too. */
+function isSameRecipe(a: PublicRecipe, b: PublicRecipe): boolean {
+  const ingredients = (r: PublicRecipe) => JSON.stringify(r.ingredients.map((i) => [(i.name ?? '').trim(), i.quantity, (i.unit ?? '').trim()]));
+  return (
+    a.title === b.title &&
+    JSON.stringify(a.steps) === JSON.stringify(b.steps) &&
+    (b.steps.length > 0 || ingredients(a) === ingredients(b))
+  );
+}
+
 export const useStore = create<Store>()(
   persist(
     (set, get) => ({
@@ -739,7 +761,14 @@ export const useStore = create<Store>()(
           return { recipes: s.recipes.filter((r) => r.id !== id), recipePages };
         });
         const scope = scopeOf(get());
-        if (scope) deleteRecipeDoc(scope, id, pageCount);
+        if (scope) {
+          deleteRecipeDoc(scope, id, pageCount);
+          // Best-effort: the server also stops serving a link whose recipe is gone,
+          // so a delete made offline still ends it (ADR 0028).
+          if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+            revokePublicLink(scope, id).catch(() => {});
+          }
+        }
       },
 
       addMealEntry: (entry) => {
@@ -942,11 +971,12 @@ export const useStore = create<Store>()(
         attachSessionListeners(s.user, set, get);
       },
 
-      signOut: async () => {
+      signOut: async ({ expired = false } = {}) => {
         // Tear down listeners before clearing state so no orphaned callbacks fire
         detachDataListeners();
         detachSessionListeners();
         clearUnsentWrites();
+        if (!expired) clearPendingSave(); // a shared recipe this person asked for isn't the next person's
         const { user, bistros } = get();
         if (user) {
           // Reporting is pointless here (the user is signing out, so the report
@@ -1012,6 +1042,44 @@ export const useStore = create<Store>()(
         if (!get().user) return;
         const hasGeminiApiKey = await saveGeminiApiKey(key);
         set({ hasGeminiApiKey });
+      },
+
+      getPublicLink: (recipeId) => {
+        const scope = scopeOf(get());
+        if (!scope) return Promise.reject(new Error('Not signed in'));
+        return requestPublicLink(scope, recipeId);
+      },
+
+      stopPublicLink: (recipeId) => {
+        const scope = scopeOf(get());
+        if (!scope) return Promise.reject(new Error('Not signed in'));
+        return revokePublicLink(scope, recipeId);
+      },
+
+      savePublicRecipe: async (recipe) => {
+        const scope = scopeOf(get());
+        if (!scope) throw new Error('Not signed in');
+        const bistro = get().bistros[scope]?.name ?? 'your bistro';
+        // The sharer's own members, or someone saving the same link twice.
+        const existing = get().recipes.find((r) => isSameRecipe(r, recipe));
+        if (existing) return { id: existing.id, bistro, alreadyThere: true };
+
+        const id = generateId();
+        const now = new Date().toISOString();
+        try {
+          await get().addRecipe({
+            ...recipe,
+            // A link never shows a page photo as the cover, so this one may be shared on.
+            ...(recipe.coverImage ? { coverReplaced: true } : {}),
+            id, createdAt: now, updatedAt: now,
+          });
+        } catch (err) {
+          // Queued offline, or kept on this device until the app restarts (ADR 0027): it will save.
+          const willSave =
+            (err instanceof RecipeSaveRefusedError && err.kept) || (err instanceof Error && err.message === 'SAVE_TIMEOUT');
+          if (!willSave) throw err;
+        }
+        return { id, bistro, alreadyThere: false };
       },
 
       sendRecipe: async (recipe, toEmail) => {

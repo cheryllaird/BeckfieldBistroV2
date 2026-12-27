@@ -96,6 +96,16 @@ describe('createLogger', () => {
     vi.restoreAllMocks();
   });
 
+  it('redacts values added along the way, and keeps doing so after setUser', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logger = createLogger({ headers: {} } as never, 'x');
+    logger.redact('ab-cd_ef-token');
+    logger.setUser(UID);
+    logger.info('failed on publicRecipes/ab-cd_ef-token');
+    expect(log.mock.calls[0][0]).not.toContain('ab-cd_ef-token');
+    log.mockRestore();
+  });
+
   it('writes one JSON line with the endpoint, request id and hashed uid', () => {
     vi.stubEnv('LOG_UID_SALT', 'test-salt');
     const logger = createLogger(req({ 'x-vercel-id': 'lhr1::iad1::abcde-1700000000000-0123' }), 'bistro');

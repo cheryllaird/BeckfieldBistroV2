@@ -28,6 +28,11 @@ export interface Recipe {
   coverImage?: string;
   originalImage?: string;
   /**
+   * True once the user picked the cover themselves. A photo import's cover starts
+   * as the photo of the page, which public links must leave out (ADR 0028).
+   */
+  coverReplaced?: boolean;
+  /**
    * Pages in the photo import, when more than one (ADR 0026). Page 1 is
    * `originalImage`; pages 2..pageCount are docs in the recipe's `pages`
    * subcollection, loaded on demand. Absent for single-photo and older recipes.
@@ -43,6 +48,12 @@ export interface Recipe {
   updatedAt: string;
   importMeta?: ImportMeta;
 }
+
+/** What anyone with a public link sees (ADR 0028): never photos of the original page. */
+export type PublicRecipe = Pick<
+  Recipe,
+  'title' | 'source' | 'sourceUrl' | 'coverImage' | 'servings' | 'prepTime' | 'totalTime' | 'ingredients' | 'ingredientSections' | 'steps'
+>;
 
 type MealEntryType = 'recipe' | 'custom' | 'dining-out';
 export type MealTime = 'breakfast' | 'lunch' | 'starter' | 'dinner' | 'side' | 'snack';

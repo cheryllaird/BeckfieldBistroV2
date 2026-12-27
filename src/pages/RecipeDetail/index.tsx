@@ -1,27 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Clock, Users, CalendarPlus } from 'lucide-react';
+import { ArrowLeft, CalendarPlus } from 'lucide-react';
 import { useStore } from '../../store';
 import { safePageCount } from '../../lib/recipePages';
-import { useSwipeNavigate } from '../../hooks/useSwipeNavigate';
 import { Button } from '../../components/ui/Button';
 import { FloatingActions, FloatingPill } from '../../components/ui/FloatingActions';
 import { PlanDateModal } from './PlanDateModal';
 import { ShareModal } from './ShareModal';
 import { ImageViewerModal, type ViewerPage } from './ImageViewerModal';
-import { IngredientsTab } from './IngredientsTab';
-import { MethodSteps } from './MethodSteps';
+import { RecipeTabs } from '../../components/recipe/RecipeTabs';
 import { RecipeHero } from './RecipeHero';
 
-type Tab = 'ingredients' | 'method';
-
+/** Keyed by recipe, so going straight from one to another starts afresh (servings, cover, open dialogs). */
 export function RecipeDetailPage() {
   const { id } = useParams<{ id: string }>();
+  return <RecipeDetail key={id} id={id} />;
+}
+
+function RecipeDetail({ id }: { id?: string }) {
   const navigate = useNavigate();
   const { recipes, deleteRecipe, recipePages, loadRecipePages } = useStore();
 
   const recipe = recipes.find((r) => r.id === id);
-  const [tab, setTab] = useState<Tab>('ingredients');
   const [servings, setServings] = useState(recipe?.servings ?? 2);
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -33,18 +33,6 @@ export function RecipeDetailPage() {
   useEffect(() => {
     if (id && pageCount > 1) loadRecipePages(id).catch(() => {});
   }, [id, pageCount, loadRecipePages]);
-
-  const tabs: Tab[] = ['ingredients', 'method'];
-  const tabIndex = tabs.indexOf(tab);
-  const tabBodyRef = useRef<HTMLDivElement>(null);
-
-  const swipe = useSwipeNavigate({
-    contentRef: tabBodyRef,
-    canGoNext: tabIndex < tabs.length - 1,
-    canGoPrev: tabIndex > 0,
-    onNext: () => setTab(tabs[tabIndex + 1]),
-    onPrev: () => setTab(tabs[tabIndex - 1]),
-  });
 
   if (!recipe) {
     return (
@@ -79,55 +67,7 @@ export function RecipeDetailPage() {
         onDelete={handleDelete}
       />
 
-      {/* Meta info */}
-      <div className="flex items-center gap-3 flex-wrap mb-4">
-        <span className="inline-flex items-center gap-1 text-sm text-slate-600">
-          <Users size={11} /> {recipe.servings} servings
-        </span>
-        {recipe.prepTime && (
-          <span className="inline-flex items-center gap-1 text-sm text-slate-600">
-            <Clock size={11} /> Prep: {recipe.prepTime}
-          </span>
-        )}
-        {recipe.totalTime && (
-          <span className="inline-flex items-center gap-1 text-sm text-slate-600">
-            <Clock size={11} /> {recipe.totalTime}
-          </span>
-        )}
-      </div>
-
-      {/* Tabs */}
-      <div className="flex bg-slate-100 rounded-xl p-1 mb-4">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={[
-              'flex-1 py-2 text-sm font-medium rounded-lg transition-all duration-150 capitalize',
-              tab === t
-                ? 'bg-white text-slate-800 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700',
-            ].join(' ')}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {/* Swipeable tab content — swipe left/right to switch tabs. flex-1 so
-          the gesture target fills the screen on short recipes; no min-h-0, so
-          long ones still grow the page rather than being clipped. */}
-      <div className="flex-1 flex flex-col overflow-hidden" {...swipe}>
-      <div ref={tabBodyRef} className="flex-1 flex flex-col">
-      {/* No per-panel fade: the horizontal slide is the tab transition, the
-          same as every other swipeable surface. */}
-      {tab === 'ingredients' && (
-        <IngredientsTab recipe={recipe} servings={servings} setServings={setServings} />
-      )}
-
-      {tab === 'method' && <MethodSteps steps={recipe.steps} />}
-      </div>
-      </div>
+      <RecipeTabs recipe={recipe} servings={servings} setServings={setServings} />
 
       {/* Back button */}
       <div className="mt-8">

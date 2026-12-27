@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Edit,
-  ExternalLink,
   MoreVertical,
   ScanText,
   Share2,
   Trash2,
-  UtensilsCrossed,
 } from 'lucide-react';
-import { recipeSourceLabel } from '../../lib/utils';
+import { RecipeCover } from '../../components/recipe/RecipeCover';
 import type { Recipe } from '../../types';
 
 interface Props {
@@ -21,7 +19,6 @@ interface Props {
 
 /** Cover image with the title/source overlay and the kebab options menu. */
 export function RecipeHero({ recipe, onEdit, onViewOriginal, onShare, onDelete }: Props) {
-  const [imgError, setImgError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -37,21 +34,7 @@ export function RecipeHero({ recipe, onEdit, onViewOriginal, onShare, onDelete }
   }, [menuOpen]);
 
   return (
-    <div className="relative -mx-4 -mt-4 aspect-[16/9] max-h-[50vh] bg-slate-100 mb-4 overflow-hidden">
-      {recipe.coverImage && !imgError ? (
-        <img
-          src={recipe.coverImage}
-          alt={recipe.title}
-          className="w-full h-full object-cover"
-          onError={() => setImgError(true)}
-        />
-      ) : (
-        <div className="w-full h-full flex items-center justify-center text-slate-300">
-          <UtensilsCrossed size={64} />
-        </div>
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent" />
-
+    <RecipeCover recipe={recipe}>
       {/* Kebab menu — top right overlay */}
       <div className="absolute top-3 right-3" ref={menuRef}>
         <button
@@ -98,24 +81,6 @@ export function RecipeHero({ recipe, onEdit, onViewOriginal, onShare, onDelete }
           </div>
         )}
       </div>
-
-      {/* Title overlay */}
-      <div className="absolute bottom-0 left-0 right-0 p-4">
-        <h1 className="text-xl font-bold text-white leading-tight">{recipe.title}</h1>
-        {recipe.sourceUrl ? (
-          <a
-            href={recipe.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-sm text-white/70 mt-0.5 hover:text-white transition-colors"
-          >
-            {recipeSourceLabel(recipe)}
-            <ExternalLink size={12} />
-          </a>
-        ) : (
-          <p className="text-sm text-white/70 mt-0.5">{recipeSourceLabel(recipe)}</p>
-        )}
-      </div>
-    </div>
+    </RecipeCover>
   );
 }

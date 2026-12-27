@@ -141,7 +141,7 @@ and a second, leaner copy is kept as the recipe's **original photo** — so the 
 viewable even after the cover is swapped for a picture of the finished dish. Every
 other page of a multi-page import is kept too, in the same leaner form, and saved
 alongside the recipe (not inside it, so the recipe stays small; ADR 0026). Recipes
-shared with someone keep page 1 only.
+sent by email keep page 1 only; a shared link never shows them (§9.1).
 
 In the recipe form the cover can be set or replaced the same ways a recipe is captured:
 **Take photo** or **Gallery** (either is cropped, then resized), or **URL** to paste an
@@ -486,10 +486,11 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 
 ## 9. Recipe sharing
 
-- Any recipe can be sent to **another person by email address** — a full,
+- Recipes selected in the library can be sent to **another person by email address** — a full,
   independent copy (images, sectioned ingredients, steps), not a link back to the
   sender's copy.
-- **Single or bulk:** one recipe, or many at once to a single recipient.
+- **One or many** at once, to a single recipient. A single recipe's own Share uses a link
+  instead (§9.1).
 - **Guardrails:** the recipient email must be well-formed, and a user can't share
   with themselves.
 - **Receiving:** shares addressed to the signed-in user's email appear in a
@@ -502,6 +503,39 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
   it doesn't require the two users to be online simultaneously.
 - **Expiry:** a share nobody saves or dismisses is deleted after **90 days**, so the
   recipient's email address isn't kept indefinitely.
+
+### 9.1 Public links
+
+- **Share** on a recipe leads with one link (`/r/<token>`) for everyone, with or without an
+  account, sent with the phone's share sheet or copied. There is no email option here; sending by
+  email is for several recipes at once, from the library (above). Sharing the same recipe again
+  keeps the same link. The Terms, not a tick box, cover the right to share: making a link confirms it.
+- Opening Share makes the link if there isn't one, so the link, Share, Copy link and Stop sharing are
+  always there. Nobody else has the link until it is sent.
+- The link always shows the recipe as it is now: edits appear without sharing again.
+- The page shows the recipe as the app does: title over the cover, Ingredients and Method tabs,
+  adjustable servings. Editing and planning aren't there. It is marked "Shared from Beckfield
+  Bistro" and shows the recipe's source and link, never the sharer's name or email. Search engines
+  are asked not to index it. Its footer links to Privacy, Copyright and "Report this recipe" (an email).
+- Pasted into a chat, the link shows a preview: the recipe's title, servings, total time and cover,
+  or the app's logo when there is no cover to show. A stopped or unknown link shows the app's own.
+- **Photos of the original page are never shown.** A photo import's cover is that photo until the
+  user replaces it, so until then the page has no cover. The same goes
+  for an uploaded cover on an older recipe, where the app can't tell. Other covers are shown,
+  including one from another website.
+- Its button is **Save this recipe**, or **Add to my bistro** on a device that is signed in.
+  Signed-out visitors go straight to a sign-in page that names the recipe and can go back to it;
+  then the recipe is added automatically to the bistro that opens, and shown. If it's already there,
+  the app opens it instead (same title and method, or same ingredients when there is no method).
+  If the user has moved on from the library by the time it saves, the app stays put and offers
+  **View**. An unfinished sign-in is forgotten after a day.
+- Google doesn't allow sign-in inside other apps' built-in browsers (Instagram, Facebook), so
+  Save there asks the visitor to open the page in their own browser first.
+- Any bistro member can **Stop sharing**, after confirming: links already sent stop for good, and
+  sharing again makes a new one. The link also stops working when the recipe or the
+  sharer's account is deleted; a stopped link looks exactly like one that never existed.
+- Offline, the option shows "You're offline" and sends nothing. Links don't expire.
+- Design: [ADR 0028](adr/0028-public-recipe-links.md).
 
 ---
 

@@ -1,8 +1,14 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
 import { authErrorMessage } from '../lib/authErrors';
 import { LEGAL } from '../lib/legal';
+import { isInAppBrowser } from '../lib/inAppBrowser';
+import { clearPendingSave, getPendingSave } from '../lib/pendingSave';
+import { publicLinkUrl } from '../lib/publicRecipe';
+import { InAppBrowserNotice } from '../components/InAppBrowserNotice';
 
 /** The Firebase error code carried by a thrown sign-in error, if any. */
 function authErrorCode(err: unknown): string {
@@ -10,9 +16,13 @@ function authErrorCode(err: unknown): string {
   return typeof code === 'string' ? code : '';
 }
 
+const shorten = (title: string) => (title.length > 80 ? `${title.slice(0, 79).trimEnd()}…` : title);
+
 export function AuthPage({ initialError }: { initialError?: string | null }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
+  // The shared recipe they tapped Save on, if that's what brought them here (ADR 0028).
+  const [pending] = useState(getPendingSave);
 
   const handleGoogleSignIn = async () => {
     setLoading(true);
@@ -58,9 +68,19 @@ export function AuthPage({ initialError }: { initialError?: string | null }) {
         </div>
 
         <div className="w-full flex flex-col gap-3">
-          <p className="text-xs text-white/40 text-center uppercase tracking-wider font-medium">
-            Sign in to continue
-          </p>
+          {pending ? (
+            <div className="text-center mb-1">
+              <h2 className="text-base font-semibold text-white">
+                {/* Quoted and cut short: the sharer chose these words. */}
+                Sign in to save {pending.title ? `“${shorten(pending.title)}”` : 'your recipe'}
+              </h2>
+              <p className="text-sm text-white/60 mt-1">It's free, and we'll add the recipe for you.</p>
+            </div>
+          ) : (
+            <p className="text-xs text-white/40 text-center uppercase tracking-wider font-medium">
+              Sign in to continue
+            </p>
+          )}
           <button
             onClick={handleGoogleSignIn}
             disabled={loading}
@@ -75,6 +95,20 @@ export function AuthPage({ initialError }: { initialError?: string | null }) {
           </button>
           {error && (
             <p className="text-xs text-red-400 text-center">{error}</p>
+          )}
+          {isInAppBrowser() && (
+            <div className="bg-white rounded-xl p-4">
+              <InAppBrowserNotice url={pending ? publicLinkUrl(pending.token) : window.location.origin} isThisPage={!pending} />
+            </div>
+          )}
+          {pending && (
+            <Link
+              to={`/r/${pending.token}`}
+              onClick={clearPendingSave}
+              className="inline-flex items-center justify-center gap-1.5 min-h-11 text-sm text-white/60 hover:text-white"
+            >
+              <ArrowLeft size={16} aria-hidden /> Back to the recipe
+            </Link>
           )}
         </div>
 

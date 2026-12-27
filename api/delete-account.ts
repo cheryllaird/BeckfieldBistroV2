@@ -15,13 +15,16 @@ import { createLogger } from './_utils/log.js';
 //     as it belongs to that bistro);
 //   - everything under users/{uid} (API key, access list, pre-bistro library);
 //   - invites and shared recipes they sent or that were addressed to them;
+//   - public recipe links they made, or that showed a recipe from their own
+//     bistro (ADR 0028);
 //   - finally their Firebase Auth user.
 //
 // Every step is idempotent and the Auth user goes last, so a failure part-way
 // leaves an account that can sign in and run this again.
 
 async function deleteMatching(query: Query): Promise<number> {
-  const snap = await query.get();
+  // select(): refs only. Shares hold photos, and a user can have hundreds.
+  const snap = await query.select().get();
   await Promise.all(snap.docs.map((d) => d.ref.delete()));
   return snap.size;
 }
@@ -57,10 +60,13 @@ async function deleteAccountData(db: Firestore, uid: string, email: string): Pro
   );
   await db.recursiveDelete(ownRef);
 
-  // 3. Invites and shares, sent or received.
+  // 3. Invites, shares and public links, sent or received.
   const invites = db.collection('bistroInvites');
   const shares = db.collection('sharedRecipes');
+  const publicLinks = db.collection('publicRecipes');
   await Promise.all([
+    deleteMatching(publicLinks.where('fromUid', '==', uid)),
+    deleteMatching(publicLinks.where('bistroId', '==', uid)),
     deleteMatching(invites.where('fromUid', '==', uid)),
     deleteMatching(invites.where('bistroId', '==', uid)),
     deleteMatching(shares.where('fromUid', '==', uid)),

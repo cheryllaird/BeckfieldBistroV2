@@ -407,7 +407,8 @@ export function subscribeToUserData(
 function keepUnsentRecipe(bistroId: string, recipe: Recipe): RecipeSaveRefusedError {
   if (keepUnsent(bistroId, 'recipes', { kind: 'set', data: recipe })()) return new RecipeSaveRefusedError(true);
   // Merged on replay, so an edit kept this way leaves the photos already saved in place.
-  const textOnly: Recipe = { ...recipe, coverImage: undefined, originalImage: undefined, pageCount: undefined };
+  // coverReplaced describes the cover left out here, not the one already saved.
+  const textOnly: Recipe = { ...recipe, coverImage: undefined, coverReplaced: undefined, originalImage: undefined, pageCount: undefined };
   if (keepUnsent(bistroId, 'recipes', { kind: 'set', data: textOnly, merge: true })()) return new RecipeSaveRefusedError(true, true);
   return new RecipeSaveRefusedError(false);
 }

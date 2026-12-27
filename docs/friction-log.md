@@ -29,6 +29,20 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-27: "Makes no Firebase calls" was tested with mocks, so a real one went unnoticed
+- **Status:** fixed in this PR (`PublicRecipe.test.tsx` fails if `lib/firebase` is loaded at all)
+- **Who:** agent (review follow-up on PR #305)
+- **Task:** checking that the signed-out recipe page never contacts Firebase
+- **Friction:** the tests spied on the Firebase functions our code calls, and passed. In a real mobile browser the page still requested `apis.google.com`, because `getAuth()` starts its sign-in iframe on phones and Safari as soon as the module loads. It only showed up when running the page with Firebase configured (fake keys) and a phone user agent.
+- **Suggested fix:** to prove a page doesn't use an SDK, assert that its module is never loaded, and check once in the browser with the config present.
+
+### 2026-12-14: A client test named .test.ts silently ran without the DOM or test setup
+- **Status:** open
+- **Who:** agent (build-ready, #202)
+- **Task:** tests for `src/lib/publicRecipe.ts` (public recipe links)
+- **Friction:** `src/lib/publicRecipe.test.ts` failed with "vi.mocked(...).mockResolvedValue is not a function" and "The property onLine is not defined". `vitest.config.ts` runs `*.test.ts` in the `unit` project (node, no `src/test/setup.ts`, so no stubbed `fetch` or `navigator`) and only `*.test.tsx` in jsdom. The extension decides the environment, which AGENTS.md doesn't say; renamed to `.test.tsx`.
+- **Suggested fix:** one line in AGENTS.md's Tests row: "`.test.ts` = node, no setup; `.test.tsx` = jsdom with `src/test/setup.ts` (stubbed fetch). Anything touching `fetch`, `navigator` or `window` needs `.tsx`."
+
 ### 2026-12-11: A failed recipe save left no trace; one SDK crash used the whole report budget
 - **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/306
 - **Who:** agent (diagnosing "Recipe isn't saving" after #297/#298 deployed)
@@ -55,6 +69,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Task:** account-deletion test for recipe pages (PR #293)
 - **Friction:** `api/delete-account.test.ts` passed lint, typecheck, tests and build locally and in CI, but the Vercel preview failed. `main` already has exactly 12 `.ts` files directly in `api/` (8 handlers + 4 tests), and Vercel counts every one as a function, tests included, so a 13th went over the plan's function limit (my diagnosis by counting; the Vercel logs weren't reachable from the agent session). Nothing in AGENTS.md or CI warns about it; it took two failed deploys to spot. Moved the test to `api/_tests/` (underscore folders aren't deployed).
 - **Suggested fix:** move the existing `api/*.test.ts` files into `api/_tests/`, say in AGENTS.md "tests for `api/` go in `api/_tests/`; every file directly in `api/` is a deployed function", and add a CI step that fails when `api/*.ts` (excluding tests) exceeds the limit.
+- Seen again 2026-12-14 (build-ready, #202): a new handler (`api/public-recipe.ts`) would have been the 13th file. This PR moves the four remaining `api/*.test.ts` into `api/_tests/`, notes it in AGENTS.md, and adds `api/_tests/function-count.test.ts`, which fails CI past 12.
 
 ### 2026-12-09: Fake API key in a test fixture tripped the history secret scan
 - **Status:** fixed in this PR (AGENTS.md rule; a `.gitleaks.toml` allowlist is left to a human)
@@ -372,3 +387,15 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** done here: the test adds 500 ms of abort latency, and OCR's start gate
   (`OCR_START_MIN_MS`, 10 s) sits below the 15 s reserve.
 - **Status:** fixed on branch claude/ocr-start-gate-1797012915
+
+### 2026-12-27: Nothing runs sharing end to end, so seven bugs passed 1,400 tests
+- **Who:** agent (interactive)
+- **Task:** reviewing and testing public recipe links (#305)
+- **Friction:** each piece was tested against mocks of the next, so faults between them (a photo
+  import then a URL import, stopping then re-sharing, a failed chunk download, moving on while a save
+  finishes) only showed once the built app ran against the real `api/` handlers. `/preview.html` can't
+  do that: it has no sign-in and no API.
+- **Suggested fix:** keep a small end-to-end suite: the production build with stand-ins for the
+  `firebase/*` packages, served with the real handlers over the in-memory Firestore in
+  `api/_tests/fakeFirestore.ts`, driven by Playwright.
+- **Status:** open

@@ -6,11 +6,14 @@
 // user is asked to accept again. An empty termsVersion turns the step off.
 
 export const LEGAL = {
-  termsVersion: '2026-10-17',
+  termsVersion: '2026-12-27',
   termsUrl: '/terms',
   privacyUrl: '/privacy',
   copyrightUrl: '/copyright',
 };
+
+/** Where the legal pages say to write, e.g. to report a shared recipe. */
+export const CONTACT_EMAIL = 'cheryl.laird@outlook.com';
 
 /** True once the Terms and Privacy Policy are published and acceptance is required. */
 export function legalLive(legal = LEGAL): boolean {

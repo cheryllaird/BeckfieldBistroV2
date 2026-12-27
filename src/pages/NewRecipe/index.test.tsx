@@ -134,6 +134,29 @@ describe('NewRecipePage photo pages (#277)', () => {
   });
 });
 
+it('importing from a URL after a photo leaves no page photo as the cover (ADR 0028)', async () => {
+  extractRecipeFromImages.mockResolvedValue({ title: 'From the book', steps: ['Bake'] });
+  extractRecipeFromUrl.mockReset().mockResolvedValue({ title: 'From the web', steps: ['Fry'] });
+  const addRecipe = vi.fn(async () => {});
+  useStore.setState({ addRecipe });
+  const user = userEvent.setup();
+  const { container } = render(<MemoryRouter><NewRecipePage /></MemoryRouter>);
+  await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(['p'], 'p.jpg', { type: 'image/jpeg' }));
+  await user.click(await screen.findByRole('button', { name: 'Create recipe' }));
+  await screen.findByDisplayValue('From the book');
+
+  await user.click(screen.getByRole('button', { name: 'URL' }));
+  await user.type(screen.getByPlaceholderText(/^https:/), 'https://recipes.example.com/soup');
+  await user.click(screen.getByRole('button', { name: 'Create recipe' }));
+  await screen.findByDisplayValue('From the web');
+  await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+
+  expect(addRecipe).toHaveBeenCalledWith(
+    expect.objectContaining({ title: 'From the web', coverImage: undefined, originalImage: undefined }),
+    undefined,
+  );
+});
+
 describe('NewRecipePage save after a Firestore crash (ADR 0027)', () => {
   async function saveManualRecipe() {
     const user = userEvent.setup();

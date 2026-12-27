@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makePantryItem, makeRecipe, makeShoppingItem } from '../test/factories';
+import { makeIngredient, makePantryItem, makeRecipe, makeShoppingItem } from '../test/factories';
 
 // The store talks to Firestore only through lib/firestore, so mocking that
 // module (see lib/__mocks__) isolates it completely. lib/firebase needs no
 // mock: without VITE_FIREBASE_* env it exports auth/db as null.
 vi.mock('../lib/firestore');
 vi.mock('../lib/idbStorage');
+vi.mock('../lib/publicLinks', () => ({
+  requestPublicLink: vi.fn(async () => 't'),
+  revokePublicLink: vi.fn(async () => {}),
+}));
 
 const firestore = await import('../lib/firestore');
+const publicLinks = await import('../lib/publicLinks');
+const { getPendingSave, setPendingSave } = await import('../lib/pendingSave');
 const { useStore } = await import('./index');
 
 const initialState = useStore.getState();
@@ -139,6 +145,65 @@ describe('recipes', () => {
     expect(useStore.getState().recipes).toEqual([]);
     expect(firestore.deleteRecipeDoc).toHaveBeenCalledWith('user-1', 'r1', undefined);
   });
+
+  it("stops the recipe's public link when it is deleted (ADR 0028)", async () => {
+    signedIn();
+    useStore.setState({ activeBistroId: 'b1', recipes: [makeRecipe({ id: 'r1' })] });
+    useStore.getState().deleteRecipe('r1');
+    expect(publicLinks.revokePublicLink).toHaveBeenCalledWith('b1', 'r1');
+  });
+
+  it('leaves revoking to the server when the recipe is deleted offline', async () => {
+    signedIn();
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1' })] });
+    useStore.getState().deleteRecipe('r1');
+    expect(firestore.deleteRecipeDoc).toHaveBeenCalled();
+    expect(publicLinks.revokePublicLink).not.toHaveBeenCalled();
+    onLine.mockRestore();
+  });
+});
+
+describe('saving a recipe from a public link (ADR 0028)', () => {
+  const shared = { title: 'Soup', source: 'BBC', servings: 4, prepTime: '', totalTime: '', ingredients: [], steps: ['Simmer.'] };
+
+  it('adds a copy to the open bistro', async () => {
+    signedIn();
+    useStore.setState({ activeBistroId: 'b1' });
+    const { id, alreadyThere } = await useStore.getState().savePublicRecipe(shared);
+    expect(alreadyThere).toBe(false);
+    expect(firestore.saveRecipe).toHaveBeenCalledWith('b1', expect.objectContaining({ id, title: 'Soup', userId: 'user-1' }));
+  });
+
+  it('keeps the cover shareable: a link never shows a page photo', async () => {
+    signedIn();
+    const { id } = await useStore.getState().savePublicRecipe({ ...shared, coverImage: 'data:image/png;base64,x' });
+    expect(useStore.getState().recipes.find((r) => r.id === id)?.coverReplaced).toBe(true);
+  });
+
+  it("points to the recipe that's already there instead of adding it twice", async () => {
+    signedIn();
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1', title: 'Soup', steps: ['Simmer.'] })] });
+    expect(await useStore.getState().savePublicRecipe(shared)).toMatchObject({ id: 'r1', alreadyThere: true });
+    expect(firestore.saveRecipe).not.toHaveBeenCalled();
+  });
+
+  it('with no method, tells recipes of the same name apart by their ingredients', async () => {
+    signedIn();
+    const flour = makeIngredient({ name: 'flour', quantity: 1, unit: 'cup' });
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1', title: 'Pancakes', steps: [], ingredients: [flour] })] });
+    const save = (ingredients: (typeof flour)[]) => useStore.getState().savePublicRecipe({ ...shared, title: 'Pancakes', steps: [], ingredients });
+    expect(await save([flour])).toMatchObject({ id: 'r1', alreadyThere: true });
+    expect((await save([makeIngredient({ name: 'oats', quantity: 80, unit: 'g' })])).alreadyThere).toBe(false);
+  });
+
+  it('counts a save queued offline as saved, and reports any other failure', async () => {
+    signedIn();
+    vi.mocked(firestore.saveRecipe).mockRejectedValueOnce(new Error('SAVE_TIMEOUT'));
+    expect((await useStore.getState().savePublicRecipe(shared)).alreadyThere).toBe(false);
+    vi.mocked(firestore.saveRecipe).mockRejectedValueOnce(new Error('nope'));
+    await expect(useStore.getState().savePublicRecipe({ ...shared, title: 'Stew' })).rejects.toThrow('nope');
+  });
 });
 
 describe('multi-page photo imports (ADR 0026)', () => {
@@ -202,6 +267,14 @@ describe('multi-page photo imports (ADR 0026)', () => {
     useStore.setState({ recipes: [makeRecipe({ id: 'r1' })] });
     await useStore.getState().loadRecipePages('r1');
     expect(firestore.loadRecipePages).not.toHaveBeenCalled();
+  });
+
+  it('forgets a shared recipe waiting to be saved on sign-out, but not when the session expired', async () => {
+    setPendingSave({ token: 'tok', title: 'Soup' });
+    await useStore.getState().signOut({ expired: true });
+    expect(getPendingSave()?.token).toBe('tok');
+    await useStore.getState().signOut();
+    expect(getPendingSave()).toBeNull();
   });
 
   it('forgets loaded pages on sign-out', async () => {

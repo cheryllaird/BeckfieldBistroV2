@@ -81,7 +81,8 @@ export function NewRecipePage() {
       const { extractionMethod, ...fields } = extracted;
       const next = { ...fields, sourceUrl: urlInput.trim() };
       extractionRef.current = { method: 'url', extractionMethod, draft: next };
-      setDraft((prev) => ({ ...prev, ...next }));
+      // Replaces the draft: a photo import tried first must not leave its page as this recipe's cover.
+      setDraft(next);
       setMode('manual');
     } catch (err) {
       setExtractError({

@@ -33,7 +33,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/preview\.html/],
+        // /r/ pages come from the server, with the recipe's preview tags (ADR 0028).
+        navigateFallbackDenylist: [/^\/api\//, /^\/r\//, /^\/preview\.html/],
         skipWaiting: true,
         clientsClaim: true,
       },
