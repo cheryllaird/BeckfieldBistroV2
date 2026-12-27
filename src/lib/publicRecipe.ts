@@ -19,11 +19,10 @@ export function publicTokenOf(pathname: string): string | null {
  * its public link leaves out. Keep in step with the server's copy in
  * api/_utils/publicRecipeRules.ts, which is the one that decides, and says why.
  */
-export const coverMayBePagePhoto = (r: Pick<Recipe, 'coverImage' | 'coverReplaced' | 'importMeta'>): boolean =>
+export const coverMayBePagePhoto = (r: Pick<Recipe, 'coverImage' | 'coverReplaced' | 'importMeta' | 'originalImage'>): boolean =>
   !!r.coverImage?.startsWith('data:') &&
   r.coverReplaced !== true &&
-  r.importMeta?.method !== 'url' &&
-  r.importMeta?.method !== 'manual';
+  (!!r.originalImage || (r.importMeta?.method !== 'url' && r.importMeta?.method !== 'manual'));
 
 export type PublicRecipeResult =
   | { status: 'ok'; recipe: PublicRecipe }

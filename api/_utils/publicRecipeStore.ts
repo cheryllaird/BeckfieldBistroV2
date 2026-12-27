@@ -19,7 +19,7 @@ export async function loadPublicRecipe(db: Firestore, token: unknown): Promise<P
   const link = await ref.get();
   if (!link.exists) return null;
   const { bistroId, recipeId } = link.data() as PublicRecipeDoc;
-  // Only the fields needed: the photo of the original page never leaves Firestore.
+  // Only the fields needed, to leave out the large photo of the original page.
   const [stored] = isDocId(bistroId) && isDocId(recipeId)
     ? await db.getAll(recipeRef(db, bistroId, recipeId), { fieldMask: PUBLIC_SOURCE_FIELDS })
     : [];
@@ -27,5 +27,9 @@ export async function loadPublicRecipe(db: Firestore, token: unknown): Promise<P
     await ref.delete();
     return null;
   }
-  return publicView(stored.data());
+  const recipe = publicView(stored.data());
+  // An uploaded cover is about to be shown: make sure no page photo was kept with it.
+  if (!recipe?.coverImage?.startsWith('data:') || stored.data()?.coverReplaced === true) return recipe;
+  const [original] = await db.getAll(recipeRef(db, bistroId, recipeId), { fieldMask: ['originalImage'] });
+  return publicView({ ...stored.data(), originalImage: original.data()?.originalImage });
 }

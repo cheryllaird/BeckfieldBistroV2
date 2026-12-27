@@ -1,10 +1,10 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEGAL } from '../lib/legal';
 import { getPendingSave, setPendingSave } from '../lib/pendingSave';
-import { fetchPublicRecipe } from '../lib/publicRecipe';
+import { fetchPublicRecipe, type PublicRecipeResult } from '../lib/publicRecipe';
 import { useStore } from '../store';
 import type { Bistro } from '../types';
 import { PendingRecipeSave } from './PendingRecipeSave';
@@ -23,7 +23,8 @@ const open = () =>
     <MemoryRouter initialEntries={['/recipes']}>
       <PendingRecipeSave />
       <Routes>
-        <Route path="/recipes" element={<p>Library</p>} />
+        <Route path="/recipes" element={<Link to="/recipes/new">Add recipe</Link>} />
+        <Route path="/recipes/new" element={<input aria-label="Title" />} />
         <Route path="/recipes/:id" element={<Recipe />} />
       </Routes>
     </MemoryRouter>,
@@ -77,6 +78,22 @@ describe('PendingRecipeSave', () => {
     open();
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/was added to/)).toBeInTheDocument();
+  });
+
+  it('leaves a recipe being typed alone when the save finishes, and offers to view the new one', async () => {
+    setPendingSave({ token: 'tok', title: 'Soup' });
+    let finish!: (r: PublicRecipeResult) => void;
+    vi.mocked(fetchPublicRecipe).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    open();
+    await userEvent.click(screen.getByRole('link', { name: 'Add recipe' }));
+    await userEvent.type(screen.getByLabelText('Title'), 'Half-typed');
+    await act(async () => finish({ status: 'ok', recipe }));
+    expect(await screen.findByText(/was added to/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Title')).toHaveValue('Half-typed');
+
+    await userEvent.click(screen.getByRole('button', { name: 'View' }));
+    expect(screen.getByText(`Recipe ${useStore.getState().recipes[0].id}`)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();
   });
 
   it('says so when the link has been stopped, and forgets it', async () => {

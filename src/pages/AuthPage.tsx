@@ -98,7 +98,7 @@ export function AuthPage({ initialError }: { initialError?: string | null }) {
           )}
           {isInAppBrowser() && (
             <div className="bg-white rounded-xl p-4">
-              <InAppBrowserNotice url={pending ? publicLinkUrl(pending.token) : window.location.origin} />
+              <InAppBrowserNotice url={pending ? publicLinkUrl(pending.token) : window.location.origin} isThisPage={!pending} />
             </div>
           )}
           {pending && (

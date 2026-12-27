@@ -68,6 +68,7 @@ describe('buildPublicRecipe', () => {
       upload,
       { ...upload, originalImage: undefined }, // photo imports before August 2026 kept none
       { ...upload, coverReplaced: 'yes' },
+      { ...upload, importMeta: { method: 'url' } }, // a page photo was kept, so a photo import came first
     ]) expect(buildPublicRecipe(recipe)).not.toHaveProperty('coverImage');
   });
 
@@ -75,7 +76,7 @@ describe('buildPublicRecipe', () => {
     const upload = { ...stored, coverReplaced: undefined, importMeta: undefined };
     expect(buildPublicRecipe({ ...upload, importMeta: { method: 'photo' }, coverReplaced: true }).coverImage).toBe(stored.coverImage);
     for (const method of ['url', 'manual']) {
-      expect(buildPublicRecipe({ ...upload, importMeta: { method } }).coverImage).toBe(stored.coverImage);
+      expect(buildPublicRecipe({ ...upload, originalImage: undefined, importMeta: { method } }).coverImage).toBe(stored.coverImage);
     }
     expect(buildPublicRecipe({ ...upload, coverImage: 'https://example.com/a.jpg' }).coverImage).toBe('https://example.com/a.jpg');
   });

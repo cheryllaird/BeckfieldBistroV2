@@ -656,6 +656,16 @@ async function runMigration(set: SetState, get: () => Store) {
 }
 
 
+/** Same title and method; with no method to go by, the same ingredients too. */
+function isSameRecipe(a: PublicRecipe, b: PublicRecipe): boolean {
+  const ingredients = (r: PublicRecipe) => JSON.stringify(r.ingredients.map((i) => [i.name.trim(), i.quantity, i.unit.trim()]));
+  return (
+    a.title === b.title &&
+    JSON.stringify(a.steps) === JSON.stringify(b.steps) &&
+    (b.steps.length > 0 || ingredients(a) === ingredients(b))
+  );
+}
+
 export const useStore = create<Store>()(
   persist(
     (set, get) => ({
@@ -1050,8 +1060,7 @@ export const useStore = create<Store>()(
         if (!scope) throw new Error('Not signed in');
         const bistro = get().bistros[scope]?.name ?? 'your bistro';
         // The sharer's own members, or someone saving the same link twice.
-        const steps = JSON.stringify(recipe.steps);
-        const existing = get().recipes.find((r) => r.title === recipe.title && JSON.stringify(r.steps) === steps);
+        const existing = get().recipes.find((r) => isSameRecipe(r, recipe));
         if (existing) return { id: existing.id, bistro, alreadyThere: true };
 
         const id = generateId();

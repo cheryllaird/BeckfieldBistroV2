@@ -524,7 +524,9 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 - Its button is **Save this recipe**, or **Add to my bistro** on a device that is signed in.
   Signed-out visitors go straight to a sign-in page that names the recipe and can go back to it;
   then the recipe is added automatically to the bistro that opens, and shown. If it's already there,
-  the app opens it instead. An unfinished sign-in is forgotten after a day.
+  the app opens it instead (same title and method, or same ingredients when there is no method).
+  If the user has moved on from the library by the time it saves, the app stays put and offers
+  **View**. An unfinished sign-in is forgotten after a day.
 - Google doesn't allow sign-in inside other apps' built-in browsers (Instagram, Facebook), so
   Save there asks the visitor to open the page in their own browser first.
 - Any bistro member can **Stop sharing**, after confirming: links already sent stop for good, and

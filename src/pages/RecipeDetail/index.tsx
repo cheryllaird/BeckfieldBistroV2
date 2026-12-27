@@ -11,8 +11,13 @@ import { ImageViewerModal, type ViewerPage } from './ImageViewerModal';
 import { RecipeTabs } from '../../components/recipe/RecipeTabs';
 import { RecipeHero } from './RecipeHero';
 
+/** Keyed by recipe, so going straight from one to another starts afresh (servings, cover, open dialogs). */
 export function RecipeDetailPage() {
   const { id } = useParams<{ id: string }>();
+  return <RecipeDetail key={id} id={id} />;
+}
+
+function RecipeDetail({ id }: { id?: string }) {
   const navigate = useNavigate();
   const { recipes, deleteRecipe, recipePages, loadRecipePages } = useStore();
 

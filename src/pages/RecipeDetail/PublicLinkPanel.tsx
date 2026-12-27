@@ -25,7 +25,8 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
   const [state, setState] = useState<State>({ kind: 'checking' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  // The link that was copied, not just that one was: stopping and sharing again makes another.
+  const [copiedUrl, setCopiedUrl] = useState('');
 
   // Look up an existing link once online; with none yet, offer to create one.
   useEffect(() => {
@@ -90,7 +91,7 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
     const url = state.url;
     const copy = () => run(async () => {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
+      setCopiedUrl(url);
     });
     const share = () => {
       setError('');
@@ -114,7 +115,7 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
             <Button fullWidth onClick={share}><Share2 size={14} /> Share</Button>
           )}
           <Button variant={canShare ? 'secondary' : 'primary'} fullWidth onClick={copy} disabled={busy}>
-            <Copy size={14} /> {copied ? 'Copied' : 'Copy link'}
+            <Copy size={14} /> {copiedUrl === url ? 'Copied' : 'Copy link'}
           </Button>
         </div>
         <Button variant="ghost" fullWidth onClick={stop} disabled={busy}>Stop sharing</Button>

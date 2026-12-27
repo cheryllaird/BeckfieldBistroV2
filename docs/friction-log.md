@@ -387,3 +387,15 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** done here: the test adds 500 ms of abort latency, and OCR's start gate
   (`OCR_START_MIN_MS`, 10 s) sits below the 15 s reserve.
 - **Status:** fixed on branch claude/ocr-start-gate-1797012915
+
+### 2026-12-27: Nothing runs sharing end to end, so seven bugs passed 1,400 tests
+- **Who:** agent (interactive)
+- **Task:** reviewing and testing public recipe links (#305)
+- **Friction:** each piece was tested against mocks of the next, so faults between them (a photo
+  import then a URL import, stopping then re-sharing, a failed chunk download, moving on while a save
+  finishes) only showed once the built app ran against the real `api/` handlers. `/preview.html` can't
+  do that: it has no sign-in and no API.
+- **Suggested fix:** keep a small end-to-end suite: the production build with stand-ins for the
+  `firebase/*` packages, served with the real handlers over the in-memory Firestore in
+  `api/_tests/fakeFirestore.ts`, driven by Playwright.
+- **Status:** open

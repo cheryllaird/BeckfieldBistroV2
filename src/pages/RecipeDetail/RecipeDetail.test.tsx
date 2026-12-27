@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipeDetailPage } from './index';
 import { useStore } from '../../store';
@@ -55,6 +55,21 @@ describe('RecipeDetailPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Decrease servings' }));
     // Never drops below one serving.
     expect(within(row()).getByText(/50\s+g/)).toBeInTheDocument();
+  });
+
+  it('opens the next recipe at its own servings when going straight from one to another', async () => {
+    const flour = [makeIngredient({ name: 'flour', quantity: 100, unit: 'g' })];
+    useStore.setState({
+      recipes: [makeRecipe({ id: 'r1', servings: 8, ingredients: flour }), makeRecipe({ id: 'r2', servings: 2, ingredients: flour })],
+    });
+    render(
+      <MemoryRouter initialEntries={['/recipes/r1']}>
+        <Link to="/recipes/r2">Next</Link>
+        <Routes><Route path="/recipes/:id" element={<RecipeDetailPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole('link', { name: 'Next' }));
+    expect(within(screen.getByText('flour').closest('li') as HTMLElement).getByText(/100\s+g/)).toBeInTheDocument();
   });
 
   it('shows ingredient section titles when the recipe has sections', () => {

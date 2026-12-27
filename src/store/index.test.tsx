@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makePantryItem, makeRecipe, makeShoppingItem } from '../test/factories';
+import { makeIngredient, makePantryItem, makeRecipe, makeShoppingItem } from '../test/factories';
 
 // The store talks to Firestore only through lib/firestore, so mocking that
 // module (see lib/__mocks__) isolates it completely. lib/firebase needs no
@@ -186,6 +186,15 @@ describe('saving a recipe from a public link (ADR 0028)', () => {
     useStore.setState({ recipes: [makeRecipe({ id: 'r1', title: 'Soup', steps: ['Simmer.'] })] });
     expect(await useStore.getState().savePublicRecipe(shared)).toMatchObject({ id: 'r1', alreadyThere: true });
     expect(firestore.saveRecipe).not.toHaveBeenCalled();
+  });
+
+  it('with no method, tells recipes of the same name apart by their ingredients', async () => {
+    signedIn();
+    const flour = makeIngredient({ name: 'flour', quantity: 1, unit: 'cup' });
+    useStore.setState({ recipes: [makeRecipe({ id: 'r1', title: 'Pancakes', steps: [], ingredients: [flour] })] });
+    const save = (ingredients: (typeof flour)[]) => useStore.getState().savePublicRecipe({ ...shared, title: 'Pancakes', steps: [], ingredients });
+    expect(await save([flour])).toMatchObject({ id: 'r1', alreadyThere: true });
+    expect((await save([makeIngredient({ name: 'oats', quantity: 80, unit: 'g' })])).alreadyThere).toBe(false);
   });
 
   it('counts a save queued offline as saved, and reports any other failure', async () => {

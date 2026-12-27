@@ -168,6 +168,16 @@ describe('GET /api/public-recipe', () => {
     expect(JSON.stringify(page.body)).not.toContain('data:image');
   });
 
+  it('leaves out a cover a photo import may have left on a recipe then read from a URL', async () => {
+    const { body: { token } } = await publish();
+    const get = async () => (await call('GET', { query: { token } })).body.recipe;
+    const fromUrl = { ...recipe, coverReplaced: undefined, importMeta: { method: 'url' } };
+    store.set('bistros/b1/recipes/r1', fromUrl);
+    expect(JSON.stringify(await get())).not.toContain('data:image');
+    store.set('bistros/b1/recipes/r1', { ...fromUrl, originalImage: undefined });
+    expect(await get()).toMatchObject({ coverImage: recipe.coverImage });
+  });
+
   it('answers unknown, malformed and stopped links with the same 404', async () => {
     const { body: { token } } = await publish();
     const unknown = await call('GET', { query: { token: 'A'.repeat(32) } });

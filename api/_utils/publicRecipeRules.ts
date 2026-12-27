@@ -23,7 +23,8 @@ export interface PublicRecipe {
 
 /**
  * The recipe fields read to serve a link: what it shows, plus what decides
- * whether the cover may be shown. Not `originalImage`, so it is never loaded.
+ * whether the cover may be shown. Not `originalImage`, a large photo:
+ * loadPublicRecipe checks for one only when the answer depends on it.
  */
 export const PUBLIC_SOURCE_FIELDS = [
   'title', 'source', 'sourceUrl', 'coverImage', 'servings', 'prepTime', 'totalTime',
@@ -61,13 +62,14 @@ export const isDocId = (value: unknown): value is string =>
  * photo import starts with that as its cover, and those made before August 2026
  * kept no `originalImage` to tell them by. So an uploaded cover counts as the
  * page unless the user picked it (`coverReplaced`) or the recipe is known not
- * to be a photo import. A cover linked from a website is never the page photo.
+ * to be a photo import: added by URL or by hand, with no page photo kept. (One
+ * kept there means a photo import came first and may have left its cover.) A cover linked from a website is never the page photo.
  * Keep in step with `coverMayBePagePhoto` in src/lib/publicRecipe.ts.
  */
-function coverMayBePagePhoto(r: { coverImage?: unknown; coverReplaced?: unknown; importMeta?: unknown }): boolean {
+function coverMayBePagePhoto(r: { coverImage?: unknown; coverReplaced?: unknown; importMeta?: unknown; originalImage?: unknown }): boolean {
   if (typeof r.coverImage !== 'string' || !r.coverImage.startsWith('data:') || r.coverReplaced === true) return false;
   const method = (r.importMeta as { method?: unknown } | null | undefined)?.method;
-  return method !== 'url' && method !== 'manual';
+  return !!r.originalImage || (method !== 'url' && method !== 'manual');
 }
 
 /** Builds what the link shows, keeping only allow-listed fields. Throws `Invalid` on bad input. */

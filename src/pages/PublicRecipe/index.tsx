@@ -77,13 +77,13 @@ function RecipeView({ recipe, token }: { recipe: PublicRecipe; token: string }) 
   return (
     <article className="flex-1 flex flex-col">
       <RecipeCover recipe={recipe} noReferrer />
-      <RecipeTabs recipe={recipe} servings={servings} setServings={setServings} />
+      {/* Above the recipe: at the end, the floating Save button covers it on a short one. */}
       {!member && (
-        <p className="mt-8 rounded-2xl bg-white border border-slate-100 shadow-sm p-5 text-sm text-slate-600 text-center">
-          Save this recipe to your own Beckfield Bistro, then plan meals and make shopping lists from it.
-          Join free or sign in, and we'll add it for you.
+        <p className="mb-5 rounded-2xl bg-white border border-slate-100 shadow-sm px-4 py-3 text-sm text-slate-600 text-center">
+          Join free to save this recipe, plan meals and make shopping lists.
         </p>
       )}
+      <RecipeTabs recipe={recipe} servings={servings} setServings={setServings} />
       <FloatingActions aboveNav={false}>
         <FloatingPill onClick={save}>
           <BookmarkPlus size={18} strokeWidth={2.5} aria-hidden />

@@ -1,15 +1,16 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AppLoading } from './components/AppLoading';
 import { legalPathOf } from './legal/paths';
+import { lazyPage } from './lib/lazyPage';
 import { publicTokenOf } from './lib/publicRecipe';
 
 // Each branch is its own chunk. Nothing imported above may reach lib/firebase or
 // the store: just loading the Firebase SDK makes phones contact Google, and
 // people opening a public link shouldn't download the whole app (ADR 0028).
-const AuthenticatedApp = lazy(() => import('./AuthenticatedApp'));
-const PublicRecipePage = lazy(() => import('./pages/PublicRecipe/index'));
-const LegalPage = lazy(() => import('./pages/Legal/index'));
+const AuthenticatedApp = lazyPage(() => import('./AuthenticatedApp'));
+const PublicRecipePage = lazyPage(() => import('./pages/PublicRecipe/index'));
+const LegalPage = lazyPage(() => import('./pages/Legal/index'));
 
 export default function App() {
   const { pathname } = useLocation();

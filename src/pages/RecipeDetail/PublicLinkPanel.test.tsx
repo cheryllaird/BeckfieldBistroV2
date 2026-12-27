@@ -76,6 +76,18 @@ describe('Share', () => {
     expect(screen.getByRole('button', { name: /Copied/ })).toBeInTheDocument();
   });
 
+  it("doesn't call a new link copied because the stopped one was", async () => {
+    vi.stubGlobal('confirm', () => true);
+    getPublicLink.mockResolvedValueOnce({ token: TOKEN }).mockResolvedValueOnce({ token: TOKEN.toUpperCase() });
+    const user = userEvent.setup();
+    await openPublicLink();
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
+    await user.click(await screen.findByRole('button', { name: 'Copied' }).then(() => screen.getByRole('button', { name: 'Stop sharing' })));
+    await user.click(await screen.findByRole('button', { name: 'Create link' }));
+    expect(await screen.findByLabelText('Public link')).toHaveValue(`${window.location.origin}/r/${TOKEN.toUpperCase()}`);
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+  });
+
   it("says you're offline and sends no request", async () => {
     online.isOnline = false;
     await openPublicLink();

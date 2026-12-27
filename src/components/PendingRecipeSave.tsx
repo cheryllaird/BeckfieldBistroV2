@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { scopeOf, useStore } from '../store';
 import { needsTermsAcceptance } from '../lib/legal';
@@ -9,7 +9,7 @@ import { Button } from './ui/Button';
 
 type State =
   | { kind: 'idle' | 'saving' | 'retry' | 'gone' | 'failed' }
-  | { kind: 'saved'; title: string; bistro: string; alreadyThere: boolean };
+  | { kind: 'saved'; id: string; title: string; bistro: string; alreadyThere: boolean };
 
 /**
  * Whether the user is far enough in to receive a recipe: Terms accepted, their
@@ -33,6 +33,10 @@ export function PendingRecipeSave() {
   const ready = useReady();
   const savePublicRecipe = useStore((s) => s.savePublicRecipe);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // Where the user is when the save finishes, which can be some time after it started.
+  const pathRef = useRef(pathname);
+  useEffect(() => { pathRef.current = pathname; }, [pathname]);
   const [state, setState] = useState<State>({ kind: 'idle' });
   const running = useRef(false);
 
@@ -54,8 +58,9 @@ export function PendingRecipeSave() {
       }
       clearPendingSave();
       const { id, bistro, alreadyThere } = await savePublicRecipe(result.recipe);
-      setState({ kind: 'saved', title: result.recipe.title, bistro, alreadyThere });
-      navigate(`/recipes/${id}`);
+      setState({ kind: 'saved', id, title: result.recipe.title, bistro, alreadyThere });
+      // Only from the library, where they land: anywhere else they may have started a recipe, unsaved.
+      if (pathRef.current === '/recipes' || pathRef.current === '/') navigate(`/recipes/${id}`);
     } catch {
       setState({ kind: 'failed' });
     } finally {
@@ -90,6 +95,9 @@ export function PendingRecipeSave() {
           )}
         </p>
         {state.kind === 'retry' && <Button size="sm" onClick={save}>Try again</Button>}
+        {state.kind === 'saved' && pathname !== `/recipes/${state.id}` && (
+          <Button size="sm" onClick={() => navigate(`/recipes/${state.id}`)}>View</Button>
+        )}
         {state.kind !== 'saving' && (
           <button onClick={dismiss} className="text-slate-400 hover:text-slate-600" aria-label="Dismiss">
             <X size={16} />
