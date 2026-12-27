@@ -658,7 +658,7 @@ async function runMigration(set: SetState, get: () => Store) {
 
 /** Same title and method; with no method to go by, the same ingredients too. */
 function isSameRecipe(a: PublicRecipe, b: PublicRecipe): boolean {
-  const ingredients = (r: PublicRecipe) => JSON.stringify(r.ingredients.map((i) => [i.name.trim(), i.quantity, i.unit.trim()]));
+  const ingredients = (r: PublicRecipe) => JSON.stringify(r.ingredients.map((i) => [(i.name ?? '').trim(), i.quantity, (i.unit ?? '').trim()]));
   return (
     a.title === b.title &&
     JSON.stringify(a.steps) === JSON.stringify(b.steps) &&

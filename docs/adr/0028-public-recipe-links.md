@@ -88,6 +88,7 @@ text and images from websites), and the Terms promised that shared content stays
   at a public link (the page links to the policy and has "Report this recipe"), and the takedown
   route is deleting `publicRecipes/{token}`.
 - Each view costs four Firestore reads: two for the page and two for the recipe it then fetches.
+  An uploaded cover not marked `coverReplaced` adds one to each, to check for a kept page photo.
 - `/r/` pages wait on a function, and need the network even with the app installed.
 - A preview card shows a title and image the sharer chose, under the app's name. "Report this
   recipe" and deleting the link are the remedies.
