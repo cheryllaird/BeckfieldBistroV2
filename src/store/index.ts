@@ -72,6 +72,7 @@ import { reportError } from '../lib/errorReporting';
 import { safePageCount } from '../lib/recipePages';
 import { RecipeSaveRefusedError } from '../lib/recipeSaveErrors';
 import { generateId } from '../lib/utils';
+import { clearPendingSave } from '../lib/pendingSave';
 import { requestPublicLink, revokePublicLink, type PublicLinkResult } from '../lib/publicLinks';
 import {
   byUpdatedAt,
@@ -176,7 +177,8 @@ interface Store extends AppState {
   // Auth actions
   signIn: (firebaseUser: FirebaseUser) => void;
   resubscribe: () => void;
-  signOut: () => Promise<void>;
+  /** `expired`: Firebase ended the session, so the same person is about to sign in again. */
+  signOut: (opts?: { expired?: boolean }) => Promise<void>;
   // Permanently deletes the account and its data, then clears this device.
   // Rejects (with nothing deleted) if the confirming sign-in is cancelled.
   deleteAccount: () => Promise<void>;
@@ -961,11 +963,12 @@ export const useStore = create<Store>()(
         attachSessionListeners(s.user, set, get);
       },
 
-      signOut: async () => {
+      signOut: async ({ expired = false } = {}) => {
         // Tear down listeners before clearing state so no orphaned callbacks fire
         detachDataListeners();
         detachSessionListeners();
         clearUnsentWrites();
+        if (!expired) clearPendingSave(); // a shared recipe this person asked for isn't the next person's
         const { user, bistros } = get();
         if (user) {
           // Reporting is pointless here (the user is signing out, so the report

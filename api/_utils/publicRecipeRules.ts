@@ -87,10 +87,10 @@ export function publicView(doc: unknown): PublicRecipe | null {
 }
 
 /** The page number asked for, if it is one of the copy's pages 2..N; page 1 is `originalImage`. */
-export function publicPageNumber(value: unknown, recipe: PublicRecipe): number | null {
+export function publicPageNumber(value: unknown, pageCount: number | undefined): number | null {
   if (typeof value !== 'string' || !/^\d$/.test(value)) return null;
   const n = Number(value);
-  return n >= 2 && n <= (recipe.pageCount ?? 1) ? n : null;
+  return n >= 2 && n <= (pageCount ?? 1) ? n : null;
 }
 
 /** A stored page's image, or null when it isn't one. */
@@ -99,8 +99,16 @@ export function publicPageImage(doc: unknown): string | null {
   return typeof dataUrl === 'string' && IMAGE_DATA_URL.test(dataUrl) ? dataUrl : null;
 }
 
-/** The caller key for the GET rate limit: the client's IP as Vercel reports it. */
+/**
+ * The caller key for the GET rate limit: the client's IP as Vercel reports it.
+ * IPv6 is cut to its /64, since one connection can use every address in that.
+ */
 export function callerIp(forwardedFor: string | string[] | undefined): string {
   const raw = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
-  return raw?.split(',')[0]?.trim() || 'unknown';
+  const ip = raw?.split(',')[0]?.trim().toLowerCase() || 'unknown';
+  if (!ip.includes(':')) return ip;
+  if (ip.includes('.')) return ip.slice(ip.lastIndexOf(':') + 1); // IPv4 written as IPv6
+  const [head, tail] = ip.split('::').map((half) => (half ? half.split(':') : []));
+  const groups = tail ? [...head, ...Array<string>(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }

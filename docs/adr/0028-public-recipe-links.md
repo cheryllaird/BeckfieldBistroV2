@@ -91,6 +91,11 @@ text and images from websites), and the Terms promised that shared content stays
   user may have to sign in there; the recipe then syncs to the app.
 - A recipe already in the bistro (same title and method) is opened rather than added again. On a
   device whose library hasn't loaded yet, a duplicate is possible.
+- Known and accepted for now (security review of PR #305): stopping a link at the same moment another
+  member first creates it can miss the new one; Share or Copy makes a new link if another member
+  has just stopped the old one; the daily quota counts existing links only; the copy of a recipe
+  deleted offline stops being served at once but is only removed when its link is next opened;
+  and a page doc changed by hand, which the app never does, shows without sharing again.
 - Photos of cookbook pages can be seen by anyone with the link. This is the highest copyright risk
   of the feature: the sharer confirms under the Terms that they may share the photos, and any
   member can stop the link. Nothing removes copies already saved.

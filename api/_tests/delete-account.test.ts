@@ -24,6 +24,9 @@ const fakeDb = vi.hoisted(() => {
   const col = (path: string) => ({
     doc: (id: string) => ref(`${path}/${id}`),
     where: (field: string, op: string, value: unknown) => ({
+      select() {
+        return this;
+      },
       get: async () => {
         const docs = children(path)
           .filter((k) => {

@@ -37,13 +37,36 @@ const fakeDb = vi.hoisted(() => {
     },
   });
   const col = (path: string) => ({ doc: (id: string) => ref(`${path}/${id}`), ...query(path, []) });
-  return { collection: (name: string) => col(name) };
+  type Ref = ReturnType<typeof ref>;
+  // Applies the field mask, as Firestore does.
+  const getAll = async (r: Ref, { fieldMask }: { fieldMask: string[] }) => {
+    const all = store.get(r.path);
+    const data: Record<string, unknown> = {};
+    for (const field of all ? fieldMask : []) {
+      const [top, sub] = field.split('.');
+      data[top] = sub ? { [sub]: (all![top] as Record<string, unknown>)?.[sub] } : all![top];
+    }
+    return [{ exists: !!all, data: () => data }];
+  };
+  return { collection: (name: string) => col(name), getAll };
 });
 
 const getUser = vi.fn();
-vi.mock('../_utils/auth.js', () => ({ getUser: (req: VercelRequest) => getUser(req) }));
+// As in firebase-admin, Firestore can't be used until the app is initialised.
+const admin = vi.hoisted(() => ({ ready: false }));
+const initFirebaseAdmin = vi.hoisted(() => vi.fn(() => void (admin.ready = true)));
+vi.mock('../_utils/auth.js', () => ({
+  initFirebaseAdmin,
+  getUser: (req: VercelRequest) => {
+    initFirebaseAdmin();
+    return getUser(req);
+  },
+}));
 vi.mock('firebase-admin/firestore', () => ({
-  getFirestore: () => fakeDb,
+  getFirestore: () => {
+    if (!admin.ready) throw new Error('The default Firebase app does not exist.');
+    return fakeDb;
+  },
   FieldPath: { documentId: () => DOC_ID },
 }));
 
@@ -174,6 +197,12 @@ describe('GET /api/public-recipe', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/u1|cook@example|Cook|b1/);
     expect(r.headers).toContainEqual(['X-Robots-Tag', 'noindex, nofollow']);
     expect(r.headers).toContainEqual(['Cache-Control', 'no-store']);
+  });
+
+  it('works on a fresh instance, where nobody has signed in yet', async () => {
+    const { body: { token } } = await publish();
+    admin.ready = false;
+    expect((await call('GET', { query: { token } })).status).toBe(200);
   });
 
   it("serves a photo import's later pages, but nothing the copy doesn't count", async () => {

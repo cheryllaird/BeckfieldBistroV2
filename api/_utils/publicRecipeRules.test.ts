@@ -72,9 +72,9 @@ describe('buildPublicRecipe', () => {
   });
 
   it('serves only the pages the copy counts, and only images', () => {
-    const copy = buildPublicRecipe({ ...stored, pageCount: 3 });
-    expect(['2', '3'].map((n) => publicPageNumber(n, copy))).toEqual([2, 3]);
-    for (const bad of ['0', '1', '4', '02', '../2', ['2'], undefined]) expect(publicPageNumber(bad, copy)).toBeNull();
+    expect(['2', '3'].map((n) => publicPageNumber(n, 3))).toEqual([2, 3]);
+    for (const bad of ['0', '1', '4', '02', '../2', ['2'], undefined]) expect(publicPageNumber(bad, 3)).toBeNull();
+    expect(publicPageNumber('2', undefined)).toBeNull();
     expect(publicPageImage({ dataUrl: stored.coverImage })).toBe(stored.coverImage);
     expect(publicPageImage({ dataUrl: 'data:text/html;base64,AAAA' })).toBeNull();
     expect(publicPageImage(undefined)).toBeNull();
@@ -117,5 +117,14 @@ describe('callerIp', () => {
     expect(callerIp('203.0.113.9, 10.0.0.1')).toBe('203.0.113.9');
     expect(callerIp(['198.51.100.2'])).toBe('198.51.100.2');
     expect(callerIp(undefined)).toBe('unknown');
+  });
+
+  it('treats every IPv6 address in a /64 as one caller', () => {
+    const key = '2001:db8:0:1::/64';
+    for (const ip of ['2001:db8:0:1::5', '2001:DB8:0:1:aaaa:bbbb:cccc:dddd', '2001:0db8:0000:0001::']) {
+      expect(callerIp(ip)).toBe(key);
+    }
+    expect(callerIp('2001:db8:0:2::5')).not.toBe(key);
+    expect(callerIp('::ffff:203.0.113.9')).toBe('203.0.113.9');
   });
 });

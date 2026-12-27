@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getFirestore, FieldPath, type Firestore } from 'firebase-admin/firestore';
-import { getUser } from './_utils/auth.js';
+import { getUser, initFirebaseAdmin } from './_utils/auth.js';
 import { checkMember, type BistroDoc } from './_utils/bistroRules.js';
 import { checkShareQuota, Invalid } from './_utils/shareRules.js';
 import { createRateLimiter } from './_utils/trackRules.js';
@@ -57,10 +57,17 @@ async function getPublic(req: VercelRequest, res: VercelResponse, log: ReturnTyp
   }
   const token = req.query.token;
   if (!isPublicToken(token)) return res.status(404).json(NOT_FOUND);
+  log.redact(token);
+  const wantsPage = req.query.page !== undefined;
   try {
+    // Every other handler gets this from getUser, which a signed-out GET never calls.
+    initFirebaseAdmin();
     const db = getFirestore();
     const ref = links(db).doc(token);
-    const snap = await ref.get();
+    // A page request needs only where the recipe is, not the copy's photos.
+    const [snap] = wantsPage
+      ? await db.getAll(ref, { fieldMask: ['bistroId', 'recipeId', 'recipe.pageCount'] })
+      : [await ref.get()];
     if (!snap.exists) return res.status(404).json(NOT_FOUND);
     const data = snap.data() as PublicRecipeDoc;
     if (!isDocId(data.bistroId) || !isDocId(data.recipeId) || !(await recipeExists(db, data.bistroId, data.recipeId))) {
@@ -68,13 +75,14 @@ async function getPublic(req: VercelRequest, res: VercelResponse, log: ReturnTyp
       log.info('dropped orphaned link');
       return res.status(404).json(NOT_FOUND);
     }
-    const recipe = publicView(data);
-    if (!recipe) return res.status(404).json(NOT_FOUND);
-    if (req.query.page === undefined) return res.status(200).json({ recipe });
+    if (!wantsPage) {
+      const recipe = publicView(data);
+      return recipe ? res.status(200).json({ recipe }) : res.status(404).json(NOT_FOUND);
+    }
 
     // Later pages are read from the recipe rather than copied: they never change
     // after import, and go when the recipe does. Only pages the copy counts.
-    const n = publicPageNumber(req.query.page, recipe);
+    const n = publicPageNumber(req.query.page, data.recipe?.pageCount);
     if (!n) return res.status(404).json(NOT_FOUND);
     const pageDoc = await recipeRef(db, data.bistroId, data.recipeId).collection('pages').doc(String(n)).get();
     const page = publicPageImage(pageDoc.data());
@@ -112,7 +120,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const notMember = checkMember(bistro.exists ? (bistro.data() as BistroDoc) : null, user.uid);
     if (notMember) return res.status(notMember.status).json({ error: notMember.error });
 
-    const existing = await links(db).where('bistroId', '==', bistroId).where('recipeId', '==', recipeId).get();
+    // select(): the ids are enough, so the copies' photos aren't read.
+    const existing = await links(db).where('bistroId', '==', bistroId).where('recipeId', '==', recipeId).select().get();
 
     if (req.method === 'DELETE') {
       await Promise.all(existing.docs.map((d) => d.ref.delete()));

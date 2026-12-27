@@ -97,7 +97,7 @@ function AuthenticatedApp() {
         // Firestore security rules, which is what "Failed to save recipe"
         // looks like from the user's side. Drop back to the sign-in screen
         // instead of leaving the app stuck on a session Firebase disowns.
-        useStore.getState().signOut();
+        useStore.getState().signOut({ expired: true });
       }
       setFirebaseChecked(true);
     });

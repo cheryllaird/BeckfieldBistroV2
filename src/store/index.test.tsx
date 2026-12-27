@@ -13,6 +13,7 @@ vi.mock('../lib/publicLinks', () => ({
 
 const firestore = await import('../lib/firestore');
 const publicLinks = await import('../lib/publicLinks');
+const { getPendingSave, setPendingSave } = await import('../lib/pendingSave');
 const { useStore } = await import('./index');
 
 const initialState = useStore.getState();
@@ -251,6 +252,14 @@ describe('multi-page photo imports (ADR 0026)', () => {
     useStore.setState({ recipes: [makeRecipe({ id: 'r1' })] });
     await useStore.getState().loadRecipePages('r1');
     expect(firestore.loadRecipePages).not.toHaveBeenCalled();
+  });
+
+  it('forgets a shared recipe waiting to be saved on sign-out, but not when the session expired', async () => {
+    setPendingSave('tok');
+    await useStore.getState().signOut({ expired: true });
+    expect(getPendingSave()).toBe('tok');
+    await useStore.getState().signOut();
+    expect(getPendingSave()).toBeNull();
   });
 
   it('forgets loaded pages on sign-out', async () => {

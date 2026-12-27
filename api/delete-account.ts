@@ -23,7 +23,8 @@ import { createLogger } from './_utils/log.js';
 // leaves an account that can sign in and run this again.
 
 async function deleteMatching(query: Query): Promise<number> {
-  const snap = await query.get();
+  // select(): refs only. Public copies hold photos, and a user can have hundreds.
+  const snap = await query.select().get();
   await Promise.all(snap.docs.map((d) => d.ref.delete()));
   return snap.size;
 }
