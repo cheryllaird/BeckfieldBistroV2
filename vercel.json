@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/r/:token",
+      "destination": "/api/public-recipe-page?token=:token"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
@@ -33,6 +37,9 @@
     "api/extract-recipe.ts": {
       "maxDuration": 60,
       "includeFiles": "{api/_tessdata/**,node_modules/tesseract.js-core/**,node_modules/tesseract.js/src/worker-script/**}"
+    },
+    "api/public-recipe-page.ts": {
+      "includeFiles": "dist/index.html"
     },
     "api/migrate-bistro.ts": {
       "maxDuration": 60

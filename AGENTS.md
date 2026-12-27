@@ -37,7 +37,7 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 |---|---|---|
 | Pages | `src/pages/<Feature>/` | `index.tsx` + sub-components and modals beside it |
 | Legal pages | `src/legal/*.md`, `src/pages/Legal/` | Terms, Privacy, Copyright; version in `src/lib/legal.ts` (ADR 0013) |
-| Public recipe links | `src/pages/PublicRecipe/`, `src/lib/publicRecipe.ts` (signed-out: nothing here, in `App.tsx` or in `main.tsx` may import Firebase or the store), `src/lib/publicLinks.ts`, `src/components/PendingRecipeSave.tsx` (saves one after sign-in), `api/public-recipe.ts` | `/r/<token>`, routed in `App.tsx` before the sign-in gate (`src/AuthenticatedApp.tsx`, lazy-loaded); the only unauthenticated `api/` handler (ADR 0028) |
+| Public recipe links | `src/pages/PublicRecipe/`, `src/lib/publicRecipe.ts` (signed-out: nothing here, in `App.tsx` or in `main.tsx` may import Firebase or the store), `src/lib/publicLinks.ts`, `src/components/PendingRecipeSave.tsx` (saves one after sign-in), `api/public-recipe.ts`, `api/public-recipe-page.ts` (the page's HTML with chat preview tags), `api/public-recipe-image.ts` | `/r/<token>`, routed in `App.tsx` before the sign-in gate (`src/AuthenticatedApp.tsx`, lazy-loaded); the only unauthenticated `api/` handlers (ADR 0028) |
 | UI primitives | `src/components/ui/` | Reuse `Button`, `Card`, `Badge`, `Input` |
 | Layout | `src/components/layout/` | `AppLayout`, `Header`, `BottomNav` |
 | Client services | `src/lib/` | `firestore.ts` (all Firestore reads/writes + listeners), `apiClient.ts` (`authedFetch` for every `api/` call; readable network errors), `bistro.ts`, `account.ts`, `recipeExtraction.ts`, `shoppingSync.ts`, `networkStatus.ts`, `idbStorage.ts`, `usage.ts` (anonymous counters, ADR 0022), `errorReporting.ts` (`reportError`, ADR 0025), `unsentWrites.ts` (outbox for writes a crashed SDK refused, ADR 0019, 0027) |
@@ -72,8 +72,8 @@ before changing an area; don't silently contradict one — supersede it with a n
 
 ### Server and security (non-negotiable)
 - Every `api/` handler authenticates with `getUser` from `api/_utils/auth.ts`. Only trust
-  verified emails (it already blanks unverified ones). The one exception is the public-link GET
-  in `api/public-recipe.ts` (ADR 0028); don't add another without an ADR.
+  verified emails (it already blanks unverified ones). The only exceptions are the public-link
+  GETs in `api/public-recipe*.ts` (ADR 0028); don't add another without an ADR.
 - Every `api/` handler logs through `createLogger` (`api/_utils/log.ts`), never bare `console.*`.
   Never log request bodies, recipe text or model output: log lengths and error messages (ADR 0025).
 - Fetch user-supplied URLs **only** through `api/_utils/safeFetch.ts` (SSRF protection).

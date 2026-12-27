@@ -515,6 +515,8 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
   adjustable servings. Editing and planning aren't there. It is marked "Shared from Beckfield
   Bistro" and shows the recipe's source and link, never the sharer's name or email. Search engines
   are asked not to index it. Its footer links to Privacy, Copyright and "Report this recipe" (an email).
+- Pasted into a chat, the link shows a preview: the recipe's title, servings, total time and cover,
+  or the app's logo when there is no cover to show. A stopped or unknown link shows the app's own.
 - **Photos of the original page are never shown.** A photo import's cover is that photo until the
   user replaces it, so until then the page has no cover, and the Share dialog says so. The same goes
   for an uploaded cover on an older recipe, where the app can't tell. Other covers are shown,

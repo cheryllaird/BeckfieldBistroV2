@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { getFirestore } from 'firebase-admin/firestore';
 import { getUser, initFirebaseAdmin } from './_utils/auth.js';
 import { checkMember, type BistroDoc } from './_utils/bistroRules.js';
 import { checkShareQuota, Invalid } from './_utils/shareRules.js';
@@ -12,9 +12,9 @@ import {
   isDocId,
   isPublicToken,
   newPublicToken,
-  publicView,
   type PublicRecipeDoc,
 } from './_utils/publicRecipeRules.js';
+import { links, loadPublicRecipe, recipeRef } from './_utils/publicRecipeStore.js';
 import { createLogger, hashUid } from './_utils/log.js';
 
 // Public recipe links (ADR 0028).
@@ -25,7 +25,8 @@ import { createLogger, hashUid } from './_utils/log.js';
 //                                                     `create: true` makes one if there is none
 //   DELETE /api/public-recipe?bistroId=<b>&recipeId=<r>  any member stops sharing it
 //
-// GET is the app's only handler that serves data without a signed-in user. It
+// GET serves data without a signed-in user; only this and the link's page and
+// preview image (public-recipe-page.ts, public-recipe-image.ts) do. It
 // answers an unknown, revoked or orphaned token with the same 404, and drops a
 // link whose recipe has since been deleted, so a link never outlives its recipe
 // even when the delete happened offline. A link holds no recipe content, only
@@ -33,10 +34,6 @@ import { createLogger, hashUid } from './_utils/log.js';
 
 const allow = createRateLimiter(PUBLIC_GET_LIMIT, PUBLIC_GET_WINDOW_MS);
 const NOT_FOUND = { error: 'Not found' };
-
-const links = (db: Firestore) => db.collection('publicRecipes');
-const recipeRef = (db: Firestore, bistroId: string, recipeId: string) =>
-  db.collection('bistros').doc(bistroId).collection('recipes').doc(recipeId);
 
 async function getPublic(req: VercelRequest, res: VercelResponse, log: ReturnType<typeof createLogger>) {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -51,18 +48,7 @@ async function getPublic(req: VercelRequest, res: VercelResponse, log: ReturnTyp
   try {
     // Every other handler gets this from getUser, which a signed-out GET never calls.
     initFirebaseAdmin();
-    const db = getFirestore();
-    const ref = links(db).doc(token);
-    const link = await ref.get();
-    if (!link.exists) return res.status(404).json(NOT_FOUND);
-    const { bistroId, recipeId } = link.data() as PublicRecipeDoc;
-    const stored = isDocId(bistroId) && isDocId(recipeId) ? await recipeRef(db, bistroId, recipeId).get() : null;
-    if (!stored?.exists) {
-      await ref.delete();
-      log.info('dropped orphaned link');
-      return res.status(404).json(NOT_FOUND);
-    }
-    const recipe = publicView(stored.data());
+    const recipe = await loadPublicRecipe(getFirestore(), token);
     return recipe ? res.status(200).json({ recipe }) : res.status(404).json(NOT_FOUND);
   } catch (err) {
     log.error('GET failed', err);

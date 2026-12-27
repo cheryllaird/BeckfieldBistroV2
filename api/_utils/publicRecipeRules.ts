@@ -21,6 +21,15 @@ export interface PublicRecipe {
   steps: string[];
 }
 
+/**
+ * The recipe fields read to serve a link: what it shows, plus what decides
+ * whether the cover may be shown. Not `originalImage`, so it is never loaded.
+ */
+export const PUBLIC_SOURCE_FIELDS = [
+  'title', 'source', 'sourceUrl', 'coverImage', 'servings', 'prepTime', 'totalTime',
+  'ingredients', 'ingredientSections', 'steps', 'coverReplaced', 'importMeta',
+];
+
 /** publicRecipes/{token}. Only api/ reads it: clients are denied by firestore.rules. */
 export interface PublicRecipeDoc {
   /** Who made the link, so account deletion can remove it (ADR 0011). Never served. */

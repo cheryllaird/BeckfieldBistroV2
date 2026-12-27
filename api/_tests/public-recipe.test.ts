@@ -2,37 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-// A small in-memory Firestore: docs keyed by path, with just the calls
-// public-recipe makes.
-const store = vi.hoisted(() => new Map<string, Record<string, unknown>>());
-
-const fakeDb = vi.hoisted(() => {
-  const ref = (path: string) => ({
-    path,
-    id: path.split('/').pop()!,
-    collection: (name: string) => col(`${path}/${name}`),
-    get: async () => ({ exists: store.has(path), data: () => store.get(path) }),
-    create: async (data: Record<string, unknown>) => {
-      if (store.has(path)) throw new Error('exists');
-      store.set(path, data);
-    },
-    delete: async () => void store.delete(path),
-  });
-  type Filter = [string, unknown];
-  const query = (path: string, filters: Filter[]) => ({
-    where: (field: string, _op: string, value: unknown) => query(path, [...filters, [field, value]]),
-    select: () => query(path, filters),
-    get: async () => {
-      const docs = [...store.keys()]
-        .filter((k) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes('/'))
-        .filter((k) => filters.every(([f, v]) => store.get(k)?.[f] === v))
-        .map((k) => ({ id: ref(k).id, ref: ref(k), data: () => store.get(k)! }));
-      return { docs, empty: docs.length === 0, size: docs.length };
-    },
-  });
-  const col = (path: string) => ({ doc: (id: string) => ref(`${path}/${id}`), ...query(path, []) });
-  return { collection: (name: string) => col(name) };
-});
+const { store, fakeDb } = await vi.hoisted(() => import('./fakeFirestore'));
 
 const getUser = vi.fn();
 // As in firebase-admin, Firestore can't be used until the app is initialised.

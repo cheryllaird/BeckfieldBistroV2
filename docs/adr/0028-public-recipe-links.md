@@ -26,7 +26,17 @@ text and images from websites), and the Terms promised that shared content stays
   link, then the recipe, and returns only fields rebuilt from an allow-list, with
   `X-Robots-Tag: noindex` and `Cache-Control: no-store`, and a best-effort per-instance rate limit
   keyed by a hash of the caller's IP (the `/api/track` limiter). Unknown, malformed, revoked and
-  orphaned tokens all get the same `404 { error: 'Not found' }`. No other handler may drop `getUser`.
+  orphaned tokens all get the same `404 { error: 'Not found' }`. Only the recipe's allow-listed fields are read from
+  Firestore. No handler outside this ADR may drop `getUser`.
+- **Link previews (#203).** Chat apps read a page's HTML without running it, so `vercel.json`
+  rewrites `/r/:token` to `api/public-recipe-page.ts`. It serves the built `index.html` (bundled by
+  `includeFiles`) with the recipe's title, servings, time and cover as escaped `og:` tags. Any
+  failure, and any unknown or stopped link, gets the plain page, and the app takes it from there.
+  A preview image can't be a data URL, so `api/public-recipe-image.ts` serves an uploaded cover
+  re-encoded as a 1200×630 JPEG. Both are signed-out and read through the same `loadPublicRecipe`,
+  so a cover withheld from the page is withheld here too, and the card shows the logo. They are
+  cached at the edge for 60 seconds, so a stopped link's preview ends within about a minute. The
+  service worker leaves `/r/` to the network.
 - **No photos of the original page.** `originalImage` and the `pages` docs (ADR 0026) are never
   served: they are often cookbook pages, and the visitor already gets the recipe as text. A photo
   import's cover *starts as* the page photo, and imports before August 2026 kept no `originalImage`
@@ -75,7 +85,10 @@ text and images from websites), and the Terms promised that shared content stays
 - Shared recipes can now be seen by people without an account: copyright complaints may point
   at a public link (the page links to the policy and has "Report this recipe"), and the takedown
   route is deleting `publicRecipes/{token}`.
-- GET costs two Firestore reads per view, the second including any page photo it then discards.
+- Each view costs four Firestore reads: two for the page and two for the recipe it then fetches.
+- `/r/` pages wait on a function, and need the network even with the app installed.
+- Chat apps keep their own copy of a preview: stopping a link or editing the recipe doesn't change
+  messages already sent.
 - The rate limit is per function instance and best-effort; a determined scraper still needs a
   192-bit token per recipe, so enumeration is not practical.
 - Two members publishing the same recipe at the same instant can create two tokens; both work
@@ -95,7 +108,7 @@ text and images from websites), and the Terms promised that shared content stays
   the new one; a Share dialog left open can share a link another member has just stopped; the daily
   quota counts existing links only; an app version from before `coverReplaced`, left open on the
   edit form while another member swaps the cover, can put the page photo back as a shared cover; and a user who deliberately sets a page photo as the cover shares it.
-- Follow-ups: link previews (#203), a "Public links" list (#204), links to several recipes (#310).
+- Follow-ups: a "Public links" list (#204), links to several recipes (#310).
 
 ## Alternatives considered
 
