@@ -3,7 +3,7 @@ import { Copy, Link2, Share2, WifiOff } from 'lucide-react';
 import type { Recipe } from '../../types';
 import { useStore } from '../../store';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
-import { coverMayBePagePhoto, publicLinkUrl } from '../../lib/publicRecipe';
+import { publicLinkUrl } from '../../lib/publicRecipe';
 import { Button } from '../../components/ui/Button';
 import type { PublicLinkResult } from '../../lib/publicLinks';
 
@@ -69,12 +69,6 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
     });
   };
 
-  const coverNote = coverMayBePagePhoto(recipe) && (
-    <p className="text-xs text-slate-500">
-      The cover photo is left out, as it may be your photo of the original page. To show one, edit the recipe and replace the cover with a photo of the dish.
-    </p>
-  );
-
   if (!isOnline) {
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-slate-600 bg-slate-50 rounded-lg px-3 py-3">
@@ -99,10 +93,9 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
     };
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-xs text-slate-500">
-          Anyone with this link can view the recipe without an account, and join free to save it. It always shows the latest version.
+        <p className="text-sm text-slate-600">
+          Visible to anyone with the link.
         </p>
-        {coverNote}
         <input
           readOnly
           value={url}
@@ -129,10 +122,9 @@ export function PublicLinkPanel({ recipe }: { recipe: Recipe }) {
       {state.kind === 'stopped' && (
         <p role="status" className="text-sm text-slate-700">Stopped sharing. The old link no longer works.</p>
       )}
-      <p className="text-xs text-slate-500">
-        Anyone with the link can view the recipe without an account, and join free to save it. It always shows the latest version, and you can stop sharing at any time.
+      <p className="text-sm text-slate-600">
+        Visible to anyone with the link.
       </p>
-      {coverNote}
       <Button fullWidth onClick={create} disabled={busy}>
         {canShare ? <Share2 size={14} /> : <Link2 size={14} />} {busy ? 'Creating…' : canShare ? 'Share link' : 'Create link'}
       </Button>

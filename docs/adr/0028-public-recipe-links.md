@@ -45,7 +45,8 @@ text and images from websites), and the Terms promised that shared content stays
   `RecipeForm` when the user picks one, and on copies saved from a link) or `importMeta` says the
   recipe came from a URL or was typed in and it has no `originalImage` (one there means a photo
   import came first and may have left its cover; the server reads that field only to check). That errs towards leaving out a good cover on an older
-  recipe; the Share dialog says so and how to fix it. A cover hotlinked from another site is
+  recipe until the user replaces it. The Share dialog doesn't mention this (the owner's choice, to keep
+  it short). A cover hotlinked from another site is
   served; the page loads it with `no-referrer` and hides it if it fails.
 - **Attribution.** `source`/`sourceUrl` are shown; the sharer's name, email and uid never are. By
   making a link the user confirms, under the Terms, that they have the right to share; there is no

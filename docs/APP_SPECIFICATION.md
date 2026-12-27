@@ -518,7 +518,7 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 - Pasted into a chat, the link shows a preview: the recipe's title, servings, total time and cover,
   or the app's logo when there is no cover to show. A stopped or unknown link shows the app's own.
 - **Photos of the original page are never shown.** A photo import's cover is that photo until the
-  user replaces it, so until then the page has no cover, and the Share dialog says so. The same goes
+  user replaces it, so until then the page has no cover. The same goes
   for an uploaded cover on an older recipe, where the app can't tell. Other covers are shown,
   including one from another website.
 - Its button is **Save this recipe**, or **Add to my bistro** on a device that is signed in.

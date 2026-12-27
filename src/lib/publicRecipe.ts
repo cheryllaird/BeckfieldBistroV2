@@ -1,4 +1,4 @@
-import type { PublicRecipe, Recipe } from '../types';
+import type { PublicRecipe } from '../types';
 
 // Public recipe links, as anyone without an account sees them (ADR 0028).
 // Imported by the public page, so it must never import Firebase or the store:
@@ -13,16 +13,6 @@ export function publicTokenOf(pathname: string): string | null {
   const m = /^\/r\/([A-Za-z0-9_-]{1,64})\/?$/.exec(pathname);
   return m ? m[1] : null;
 }
-
-/**
- * Whether a recipe's cover may be the photo of the page it was read from, which
- * its public link leaves out. Keep in step with the server's copy in
- * api/_utils/publicRecipeRules.ts, which is the one that decides, and says why.
- */
-export const coverMayBePagePhoto = (r: Pick<Recipe, 'coverImage' | 'coverReplaced' | 'importMeta' | 'originalImage'>): boolean =>
-  !!r.coverImage?.startsWith('data:') &&
-  r.coverReplaced !== true &&
-  (!!r.originalImage || (r.importMeta?.method !== 'url' && r.importMeta?.method !== 'manual'));
 
 export type PublicRecipeResult =
   | { status: 'ok'; recipe: PublicRecipe }

@@ -64,7 +64,6 @@ export const isDocId = (value: unknown): value is string =>
  * page unless the user picked it (`coverReplaced`) or the recipe is known not
  * to be a photo import: added by URL or by hand, with no page photo kept. (One
  * kept there means a photo import came first and may have left its cover.) A cover linked from a website is never the page photo.
- * Keep in step with `coverMayBePagePhoto` in src/lib/publicRecipe.ts.
  */
 function coverMayBePagePhoto(r: { coverImage?: unknown; coverReplaced?: unknown; importMeta?: unknown; originalImage?: unknown }): boolean {
   if (typeof r.coverImage !== 'string' || !r.coverImage.startsWith('data:') || r.coverReplaced === true) return false;

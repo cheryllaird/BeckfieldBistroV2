@@ -22,10 +22,6 @@ export function ShareModal({ recipe, onClose }: Props) {
             </button>
           </div>
 
-          <p className="text-xs text-slate-500 mb-3">
-            Sharing: <strong>{recipe.title}</strong>
-          </p>
-
           <PublicLinkPanel recipe={recipe} />
         </div>
       </div>

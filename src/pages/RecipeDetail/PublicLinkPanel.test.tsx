@@ -15,8 +15,8 @@ const getPublicLink = vi.fn();
 const stopPublicLink = vi.fn(async () => {});
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
 
-async function openPublicLink(recipe = {}) {
-  render(<ShareModal recipe={makeRecipe({ id: 'r1', title: 'Soup', ...recipe })} onClose={() => {}} />);
+async function openPublicLink() {
+  render(<ShareModal recipe={makeRecipe({ id: 'r1', title: 'Soup' })} onClose={() => {}} />);
 }
 
 beforeEach(() => {
@@ -32,6 +32,7 @@ describe('Share', () => {
     await openPublicLink();
 
     const create = await screen.findByRole('button', { name: /Create link/ });
+    expect(screen.getByText('Visible to anyone with the link.')).toBeInTheDocument();
     expect(getPublicLink).toHaveBeenCalledWith('r1', false);
     expect(getPublicLink).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
@@ -59,12 +60,6 @@ describe('Share', () => {
     expect(stopPublicLink).toHaveBeenCalledWith('r1');
     expect(await screen.findByText(/Stopped sharing/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Public link')).not.toBeInTheDocument();
-  });
-
-  it("says when a photo import's cover is left out, as it shows the original page", async () => {
-    getPublicLink.mockResolvedValue({ token: null });
-    await openPublicLink({ originalImage: 'data:image/jpeg;base64,p', coverImage: 'data:image/jpeg;base64,c' });
-    expect(await screen.findByText(/cover photo is left out/)).toBeInTheDocument();
   });
 
   it('copies the link', async () => {
