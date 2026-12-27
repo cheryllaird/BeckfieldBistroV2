@@ -6,7 +6,7 @@ Beckfield Bistro respects copyright, and we act quickly on valid complaints. Thi
 
 ### 1. Our position
 
-Beckfield Bistro is a private recipe organiser. We do not publish recipes, run a public recipe catalogue, or sell content. Users add recipes to their own private libraries, and can share them with people they choose, by email or by a public link to a single recipe. Public links are not listed, searched or promoted by us, are marked so search engines don't index them, and show the recipe's source. Our [Terms of Service](/terms) require users to have the right to save what they add, to make a public link only for a recipe they have the right to share, and to use their library for personal, non-commercial purposes only.
+Beckfield Bistro is a private recipe organiser. We do not publish recipes, run a public recipe catalogue, or sell content. Users add recipes to their own private libraries, and can share them with people they choose, by email or by a public link to one or more recipes. Public links are not listed, searched or promoted by us, are marked so search engines don't index them, and show the recipe's source. Our [Terms of Service](/terms) require users to have the right to save what they add, to make a public link only for recipes they have the right to share, and to use their library for personal, non-commercial purposes only.
 
 We store content at our users' direction. When we receive a valid notice, we remove or disable access to the content concerned.
 
