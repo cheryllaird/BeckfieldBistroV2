@@ -28,7 +28,8 @@ deploy or push to `main`.
 - Branch: `claude/<short-kebab-name>` (or the branch you were given).
 - Follow `AGENTS.md` rules. UI work: delegate to or follow the `frontend-ui` subagent.
 - Write tests alongside the code (`test-writer` subagent can help): logic in `*.test.ts`,
-  components/hooks/store in `*.test.tsx`, data from `src/test/factories.ts`.
+  components/hooks/store and client code using `fetch`, `navigator` or `window` in `*.test.tsx`
+  (the extension picks node or jsdom), data from `src/test/factories.ts`.
 - Small, focused commits with descriptive messages.
 
 ## 4. Verify

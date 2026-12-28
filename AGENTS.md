@@ -49,7 +49,7 @@ All of lint, typecheck, test and build must pass before you open or update a PR.
 | Dev page preview | `preview.html`, `src/dev/` | Dev-only, no sign-in, no Firebase; see Commands |
 | Scripts | `scripts/` | CI helpers (workflow `github-script` logic lives here as tested `.cjs` modules, e.g. `conflict-nudge.cjs`), one-off admin scripts (admin ones dry-run by default and are run by a human), and the OCR-only eval (`npm run eval:ocr`, `scripts/ocr-eval/`) |
 | Security rules | `firestore.rules` | The real access boundary for client data |
-| Tests | `*.test.ts(x)` beside the code; `api/_tests/` for `api/` handlers | Factories in `src/test/factories.ts`, mocks in `src/lib/__mocks__/`. `.test.ts` runs in node, `.test.tsx` in jsdom: hook and component tests must be `.test.tsx`, even without JSX. Handler tests go in `api/_tests/`: every file directly in `api/` is deployed as a Vercel function, tests included, and the plan allows 12 (`api/_tests/function-count.test.ts`) |
+| Tests | `*.test.ts(x)` beside the code; `api/_tests/` for `api/` handlers | Factories in `src/test/factories.ts`, mocks in `src/lib/__mocks__/`. `.test.ts` runs in node, `.test.tsx` in jsdom: only `.test.tsx` loads `src/test/setup.ts` (stubbed `fetch`). Tests of hooks, components, or client code using `fetch`, `navigator` or `window` must be `.test.tsx`, even without JSX. Handler tests go in `api/_tests/`: every file directly in `api/` is deployed as a Vercel function, tests included, and the plan allows 12 (`api/_tests/function-count.test.ts`) |
 
 Data flow: Firestore `onSnapshot` listeners (`src/lib/firestore.ts`) → Zustand store
 (`src/store/index.ts`, persisted to IndexedDB) → components. Writes go through store actions →

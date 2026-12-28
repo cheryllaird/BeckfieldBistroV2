@@ -37,7 +37,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** to prove a page doesn't use an SDK, assert that its module is never loaded, and check once in the browser with the config present.
 
 ### 2026-12-14: A client test named .test.ts silently ran without the DOM or test setup
-- **Status:** open
+- **Status:** fixed in this PR (AGENTS.md Tests row and `ship-feature` now cover `fetch`, `navigator` and `window`)
 - **Who:** agent (build-ready, #202)
 - **Task:** tests for `src/lib/publicRecipe.ts` (public recipe links)
 - **Friction:** `src/lib/publicRecipe.test.ts` failed with "vi.mocked(...).mockResolvedValue is not a function" and "The property onLine is not defined". `vitest.config.ts` runs `*.test.ts` in the `unit` project (node, no `src/test/setup.ts`, so no stubbed `fetch` or `navigator`) and only `*.test.tsx` in jsdom. The extension decides the environment, which AGENTS.md doesn't say; renamed to `.test.tsx`.
@@ -152,6 +152,7 @@ Only the triage agent or a human changes a status. Entries are never deleted.
   without that subagent (AGENTS.md "Tests" row, `vitest.config.ts`).
 - **Suggested fix:** add "hook and component tests must be `.test.tsx`, even without JSX" to the
   AGENTS.md "Tests" row and the comment on the `unit` project in `vitest.config.ts`.
+- **Seen again:** 2026-12-14 (build-ready, #202), with a client module that uses `fetch` and `navigator` rather than a hook; see that entry.
 
 ### 2026-11-29: Merged ADRs keep saying "Proposed"
 - **Status:** fixed in this PR (template now defaults to `Accepted` and says `Proposed` is never merged; `write-adr` says the same)
@@ -398,4 +399,4 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 - **Suggested fix:** keep a small end-to-end suite: the production build with stand-ins for the
   `firebase/*` packages, served with the real handlers over the in-memory Firestore in
   `api/_tests/fakeFirestore.ts`, driven by Playwright.
-- **Status:** open
+- **Status:** issue https://github.com/cheryllaird/BeckfieldBistroV2/issues/312
