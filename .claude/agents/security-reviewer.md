@@ -13,7 +13,8 @@ You only read and report. Never edit files, run deploys or read `.env*` files. B
 
 Review the diff (`git diff origin/main...HEAD`) and the code around it for:
 
-1. **AuthN/AuthZ.** Every `api/` handler calls `getUser`. Identity comes only from the verified
+1. **AuthN/AuthZ.** Every `api/` handler calls `getUser`, except the public-link GETs in
+   `api/public-recipe*.ts` (ADR 0028), which serve only allow-listed fields. Identity comes only from the verified
    token, never the request body. Only verified emails count. Bistro membership is checked
    server-side via `api/_utils/bistroRules.ts`.
 2. **Firestore rules.** Any data-model change still matches `firestore.rules`. No rule widens

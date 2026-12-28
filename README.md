@@ -72,7 +72,7 @@ npm run test:coverage  # with a coverage report
 npm run typecheck      # app + test types
 ```
 
-Tests use [Vitest](https://vitest.dev) and sit next to the code they cover (`*.test.ts` / `*.test.tsx`).
+Tests use [Vitest](https://vitest.dev) and sit next to the code they cover (`*.test.ts` / `*.test.tsx`), except tests for `api/` handlers, which go in `api/_tests/`.
 There are two projects, configured in `vitest.config.ts`:
 
 - **unit** (`*.test.ts`, Node): pure logic in `src/lib` and `api/_utils`.
