@@ -615,8 +615,9 @@ appears on another without manual refresh. The functional guarantees:
   than 5 minutes. It deletes the user's own bistro and everything in it (its
   other members lose access and return to their own), removes them from other
   bistros (what they added there stays), deletes their API key, everything else
-  under their account, the shares and invites they sent or received, and finally
-  their Google sign-in record. The device's offline copy is then cleared.
+  under their account, the shares and invites they sent or received, the public links
+  they made or that show a recipe from their own bistro (§9.1), and finally their
+  Google sign-in record. The device's offline copy is then cleared.
 - **Legal pages:** the Terms of Service, Privacy Policy and Copyright and
   Takedown Policy are part of the app at `/terms`, `/privacy` and `/copyright`
   (text in `src/legal/*.md`). They can be read without signing in, and are
@@ -677,7 +678,8 @@ appears on another without manual refresh. The functional guarantees:
 | Shopping preview | Shows what adding meals will put on the list, item by item, before anything is added; untick to leave items off |
 | Pantry exclusion | Omits staples the user already owns, lists what was skipped, and lets the user add any back; items marked out of stock are bought again and can be added to either list in one step |
 | Meal-source tracking | Shows which meals drove each shopping item; idempotent adds |
-| Recipe sharing | Single/bulk copy-share to another user by email, with an inbox |
+| Recipe sharing | Copies of one or many recipes sent to another user by email, with an inbox |
+| Public recipe links | One link per recipe that anyone can open without an account, with a chat preview; visitors can save the recipe, members can stop sharing |
 | Shared bistros | Multi-member libraries; invite by email, switch from the menu, own bistro always kept |
 | Conflict-free sync | Field-level shopping-list merge; recency merge elsewhere; durable deletes |
 | Offline-first | Full read/write of library, plan, list, pantry with no connection |

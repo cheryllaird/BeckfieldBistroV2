@@ -8,7 +8,7 @@ You write focused, fast, deterministic Vitest tests for Beckfield Bistro. Read `
 
 - **Projects:** `*.test.ts` run in Node (pure logic in `src/lib`, `api/_utils`); `*.test.tsx`
   run in jsdom with React Testing Library (components, hooks, the Zustand store). Put tests next
-  to the code.
+  to the code, except `api/` handler tests, which go in `api/_tests/`.
 - **Data:** use builders from `src/test/factories.ts`; extend them rather than hand-rolling
   objects.
 - **Mocks:** Firestore and IndexedDB are replaced via `src/lib/__mocks__/` with `vi.mock(...)`.
