@@ -2,6 +2,8 @@
 // section and step helpers for the URL JSON-LD structuring, also used by the
 // OCR-text fallback in recipeTextParser.ts.
 
+import { stripTags } from './htmlScan.js';
+
 export interface Ingredient {
   name: string;
   quantity: number;
@@ -16,8 +18,9 @@ export interface IngredientSection {
 
 export function parseIsoDuration(iso: string | undefined): string {
   if (!iso) return '';
-  const h = iso.match(/(\d+)H/i);
-  const m = iso.match(/(\d+)M/i);
+  // At most 9 digits: an open-ended \d+ is quadratic on a long run of digits
+  const h = iso.match(/(\d{1,9})H/i);
+  const m = iso.match(/(\d{1,9})M/i);
   const hours = h ? parseInt(h[1], 10) : 0;
   const mins = m ? parseInt(m[1], 10) : 0;
   if (hours && mins) return `${hours}h ${mins}m`;
@@ -78,8 +81,7 @@ export function parseIngredientLine(line: string): Ingredient {
 // JSON-LD step text sometimes carries HTML (embedded <p>/<br>) or entities;
 // strip them so a step reads as plain prose.
 function cleanStepText(s: string): string {
-  return s
-    .replace(/<[^>]+>/g, ' ')
+  return stripTags(s)
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -104,14 +106,25 @@ function cleanStepText(s: string): string {
 //      `@type` was absent or not exactly "HowToSection" — its nested
 //      `itemListElement` is now recursed into regardless of `@type`.
 export function flattenInstructions(instructions: unknown): string[] {
+  const steps: string[] = [];
+  collectSteps(instructions, steps, 0);
+  return steps;
+}
+
+// Real methods nest two or three deep; the limit stops a crafted page recursing.
+const MAX_STEP_DEPTH = 10;
+
+// Adds to one shared list: copying each level's steps into the level above is
+// quadratic on a deeply nested page.
+function collectSteps(instructions: unknown, steps: string[], depth: number): void {
+  if (depth > MAX_STEP_DEPTH) return;
   // A bare string must not be iterated as characters — wrap non-arrays.
   const list = Array.isArray(instructions) ? instructions : [instructions];
-  const steps: string[] = [];
   for (const item of list) {
     if (typeof item === 'string') {
       // A single Text value can hold the whole method; split on block-level
       // separators, falling back to the whole string as one step.
-      for (const part of item.split(/\r?\n|<\/?(?:p|br|li|div)\b[^>]*>/i)) {
+      for (const part of item.split(/\r?\n|<\/?(?:p|br|li|div)\b[^<>]*>/i)) {
         const text = cleanStepText(part);
         if (text) steps.push(text);
       }
@@ -121,7 +134,7 @@ export function flattenInstructions(instructions: unknown): string[] {
       // whatever its @type (HowToSection, ItemList, or an untyped wrapper).
       const nested = obj.itemListElement ?? obj.steps ?? obj.recipeInstructions;
       if (Array.isArray(nested)) {
-        steps.push(...flattenInstructions(nested));
+        collectSteps(nested, steps, depth + 1);
       } else {
         const text = obj.text ?? obj.name ?? obj.description;
         if (text != null) {
@@ -131,7 +144,6 @@ export function flattenInstructions(instructions: unknown): string[] {
       }
     }
   }
-  return steps.filter(Boolean);
 }
 
 // "For the dressing", "To serve", "To make the paste" — a heading announces the

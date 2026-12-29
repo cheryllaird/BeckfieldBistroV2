@@ -602,6 +602,22 @@ describe('extract-recipe URL path', () => {
     );
   const LD_RECIPE = { name: 'Soup', recipeIngredient: ['1 onion'], recipeInstructions: ['Boil the onion'] };
 
+  it.each([
+    ['the JSON-LD image', { image: ['/ld.jpg'] }, 'https://recipes.example.com/ld.jpg'],
+    ['a list of ImageObjects', { image: [{ '@type': 'ImageObject', url: '/ld.jpg' }] }, 'https://recipes.example.com/ld.jpg'],
+    ['og:image when the JSON-LD image is malformed', { image: [{ toString: 1 }] }, 'https://recipes.example.com/og.jpg'],
+    ['og:image when the JSON-LD has none', {}, 'https://recipes.example.com/og.jpg'],
+  ])('takes the cover from %s', async (_name, extra, expected) => {
+    const html = (ldPage({ ...LD_RECIPE, ...extra }).text as string).replace(
+      '</head>',
+      '<meta property="og:image" content="/og.jpg"></head>',
+    );
+    safeFetchText.mockResolvedValue(page(html));
+    const res = await callUrl();
+
+    expect(res.json.mock.calls[0][0].coverImage).toBe(expected);
+  });
+
   it('JSON-LD with a method returns url+structured without calling Gemini', async () => {
     safeFetchText.mockResolvedValue(ldPage(LD_RECIPE));
     const res = await callUrl();
