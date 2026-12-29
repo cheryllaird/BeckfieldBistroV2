@@ -167,6 +167,10 @@ describe('JSON-LD fields of an unexpected type', () => {
     [['1 onion', ' salt '], ['1 onion', ' salt ']],
     ['1 onion\n2 tbsp oil', ['1 onion', '2 tbsp oil']],
     [[{ name: '1 onion' }, null, 1, '2 tbsp oil'], ['1 onion', '2 tbsp oil']],
+    [
+      [{ name: 'flour', amount: '200g' }, { name: 'oil', quantity: 2, unit: 'tbsp' }, { text: '1 egg', name: 'egg' }],
+      ['200g flour', '2 tbsp oil', '1 egg'],
+    ],
     [{}, []],
     [undefined, []],
   ])('reads ingredients from %j', (value, expected) => {

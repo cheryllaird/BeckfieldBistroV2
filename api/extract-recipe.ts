@@ -482,7 +482,7 @@ function jsonLdToRecipe(ld: JsonLdRecipe, source: string, html: string): Record<
   const ingredients = ingredientSections.flatMap((s) => s.ingredients);
   const steps = flattenInstructions(ld.recipeInstructions ?? []);
   if (ingredients.length === 0 && steps.length === 0) return null;
-  const servings = parseInt([ld.recipeYield].flat().map(jsonLdText).join(' ').match(/\d+/)?.[0] ?? '4', 10) || 4;
+  const servings = parseInt([ld.recipeYield].flat().map(jsonLdText).join(' ').match(/\d{1,4}/)?.[0] ?? '4', 10) || 4;
   return {
     title: jsonLdText(ld.name) || 'Recipe',
     source,

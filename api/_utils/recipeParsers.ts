@@ -101,11 +101,19 @@ export function jsonLdText(value: unknown): string {
   return isText(found) ? String(found).trim() : '';
 }
 
+// { name: 'flour', amount: '200g' } → '200g flour', so the amount isn't lost.
+function ingredientObjectLine(item: unknown): unknown {
+  if (!item || typeof item !== 'object') return item;
+  const { text, name, amount, quantity, unit } = item as Record<string, unknown>;
+  if (jsonLdText(text) || !jsonLdText(name)) return item;
+  return [amount ?? quantity, unit, name].map(jsonLdText).filter(Boolean).join(' ');
+}
+
 // The ingredient lines, whatever shape `recipeIngredient` has: normally a list
 // of strings (kept as they are), but also one string or a list of objects.
 export function jsonLdIngredientLines(value: unknown): string[] {
   if (Array.isArray(value) && value.every((line) => typeof line === 'string')) return value;
-  return flattenInstructions(value);
+  return flattenInstructions(Array.isArray(value) ? value.map(ingredientObjectLine) : value);
 }
 
 // Flattens a schema.org `recipeInstructions` value into an ordered list of step
