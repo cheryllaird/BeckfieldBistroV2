@@ -602,16 +602,6 @@ describe('extract-recipe URL path', () => {
     );
   const LD_RECIPE = { name: 'Soup', recipeIngredient: ['1 onion'], recipeInstructions: ['Boil the onion'] };
 
-  it('JSON-LD with a method returns url+structured without calling Gemini', async () => {
-    safeFetchText.mockResolvedValue(ldPage(LD_RECIPE));
-    const res = await callUrl();
-
-    expect(res.status).toHaveBeenCalledWith(200);
-    expect(res.json.mock.calls[0][0]).toMatchObject({ extractionMethod: 'url+structured' });
-    expect(lifetimeStats().counts).toEqual({ 'url+structured': { inc: 1 } });
-    expect(generateContent).not.toHaveBeenCalled();
-  });
-
   it.each([
     ['the JSON-LD image', { image: ['/ld.jpg'] }, 'https://recipes.example.com/ld.jpg'],
     ['og:image when the JSON-LD has none', {}, 'https://recipes.example.com/og.jpg'],
@@ -624,6 +614,16 @@ describe('extract-recipe URL path', () => {
     const res = await callUrl();
 
     expect(res.json.mock.calls[0][0].coverImage).toBe(expected);
+  });
+
+  it('JSON-LD with a method returns url+structured without calling Gemini', async () => {
+    safeFetchText.mockResolvedValue(ldPage(LD_RECIPE));
+    const res = await callUrl();
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ extractionMethod: 'url+structured' });
+    expect(lifetimeStats().counts).toEqual({ 'url+structured': { inc: 1 } });
+    expect(generateContent).not.toHaveBeenCalled();
   });
 
   it('no JSON-LD: Gemini structures the page text (url+gemini)', async () => {
