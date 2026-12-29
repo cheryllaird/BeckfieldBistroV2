@@ -29,33 +29,42 @@ const INLINE_TAGS = new Set([
 const MAX_TITLE_LENGTH = 80;
 // Bounds on the matching, so a crafted page can't make it expensive.
 const MAX_INGREDIENTS = 200;
+// Unicode normalisation is quadratic on long runs of combining marks, so text is
+// always cut to about this length before it.
+const MAX_LINE_LENGTH = 500;
+// Sharing rejects recipes with more sections than this (shareRules.ts).
+const MAX_SECTIONS = 50;
 const MAX_ATTEMPTS = 50;
 
-const NAMED_ENTITIES: Record<string, string> = {
+const NAMED_ENTITIES = new Map(Object.entries({
   nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", lsquo: '‘', rsquo: '’',
   ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', deg: '°', frac12: '½', frac14: '¼', frac34: '¾',
-};
-const ACCENTS: Record<string, string> = {
+}));
+const ACCENTS = new Map(Object.entries({
   grave: '\u0300', acute: '\u0301', circ: '\u0302', tilde: '\u0303', uml: '\u0308', cedil: '\u0327',
-};
+}));
 
-function decodeEntities(text: string): string {
+// Also collapses whitespace and cuts the text to just over MAX_LINE_LENGTH.
+function decodeText(text: string): string {
   return text
     .replace(/&(?:#x([\da-f]{1,6})|#(\d{1,7})|([a-z]{2,8}\d{0,2}));/gi, (whole, hex, dec, name) => {
       if (name) {
-        const accented = /^([a-z])(grave|acute|circ|tilde|uml|cedil)$/i.exec(name);
-        return NAMED_ENTITIES[name] ?? (accented ? accented[1] + ACCENTS[accented[2]] : whole);
+        const accented = /^([a-zA-Z])(grave|acute|circ|tilde|uml|cedil)$/.exec(name);
+        return NAMED_ENTITIES.get(name) ?? (accented ? accented[1] + ACCENTS.get(accented[2]) : whole);
       }
       const code = hex ? parseInt(hex, 16) : parseInt(dec, 10);
       return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
     })
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_LINE_LENGTH + 1)
     .normalize('NFC');
 }
 
 // Letters and digits only, so spacing, punctuation and accents can differ
 // between the page and its JSON-LD.
 function matchKey(text: string): string {
-  return decodeEntities(text.replace(/<[^<>]*>/g, ' '))
+  return decodeText(text.replace(/<[^<>]*>/g, ' '))
     .normalize('NFKD')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, '');
@@ -67,7 +76,7 @@ function visibleBlocks(html: string): Block[] {
   let text = '';
   let heading = '';
   const flush = () => {
-    const clean = decodeEntities(text).replace(/\s+/g, ' ').trim();
+    const clean = decodeText(text);
     if (clean) blocks.push({ text: clean, heading });
     text = '';
   };
@@ -155,8 +164,9 @@ function firstTitle(previous: Block | undefined, headings: Map<number, Block>): 
  * null when the page has none or its list doesn't match.
  */
 export function sectionsFromPageHeadings(html: string, lines: string[]): IngredientSection[] | null {
+  if (lines.length > MAX_INGREDIENTS || lines.some((line) => line.length > MAX_LINE_LENGTH)) return null;
   const kept = lines.map((line) => ({ line, key: matchKey(line) })).filter(({ key }) => key !== '');
-  if (kept.length < 2 || kept.length > MAX_INGREDIENTS) return null;
+  if (kept.length < 2) return null;
   const keys = kept.map(({ key }) => key);
 
   const blocks = visibleBlocks(html);
@@ -166,7 +176,7 @@ export function sectionsFromPageHeadings(html: string, lines: string[]): Ingredi
     if (blockKeys[start] === '' || !keys[0].startsWith(blockKeys[start])) continue;
     attempts++;
     const headings = matchFrom(blocks, blockKeys, start, keys);
-    if (!headings || headings.size === 0) continue;
+    if (!headings || headings.size === 0 || headings.size >= MAX_SECTIONS) continue;
 
     const sections: IngredientSection[] = [{ title: firstTitle(blocks[start - 1], headings), ingredients: [] }];
     kept.forEach(({ line }, index) => {
