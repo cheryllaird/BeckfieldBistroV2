@@ -626,6 +626,25 @@ describe('extract-recipe URL path', () => {
     expect(generateContent).not.toHaveBeenCalled();
   });
 
+  it('takes ingredient headings from the page when the JSON-LD list is flat', async () => {
+    const ld = { '@type': 'Recipe', ...LD_RECIPE, recipeIngredient: ['1 onion', '2 tbsp oil'] };
+    safeFetchText.mockResolvedValue(
+      page(
+        `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body>` +
+          '<h4>Ingredients</h4><ul><li>1 onion</li></ul><h5>For the dressing</h5><ul><li>2 tbsp oil</li></ul></body></html>',
+      ),
+    );
+    const res = await callUrl();
+
+    expect(res.json.mock.calls[0][0]).toMatchObject({
+      extractionMethod: 'url+structured',
+      ingredientSections: [
+        { title: '', ingredients: [{ originalText: '1 onion' }] },
+        { title: 'For the dressing', ingredients: [{ originalText: '2 tbsp oil' }] },
+      ],
+    });
+  });
+
   it('no JSON-LD: Gemini structures the page text (url+gemini)', async () => {
     safeFetchText.mockResolvedValue(page('<html><body><p>Soup. 1 onion. Boil.</p></body></html>'));
     generateContent.mockResolvedValue(geminiText(RECIPE_JSON));

@@ -87,6 +87,19 @@ describe('DayRow', () => {
     expect(titles.indexOf('Soup')).toBeLessThan(titles.indexOf('Pasta'));
   });
 
+  it.each([undefined, 'dinner'] as const)('orders sides after dinner (dinner tagged %s)', (mealTime) => {
+    useStore.setState({
+      mealEntries: [
+        entry({ id: 's', type: 'custom', recipeId: undefined, customTitle: 'Slaw', mealTime: 'side' }),
+        entry({ id: 'd', mealTime }),
+      ],
+    });
+    renderRow();
+    const titles = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(titles.indexOf('Pasta')).toBeGreaterThanOrEqual(0);
+    expect(titles.indexOf('Pasta')).toBeLessThan(titles.indexOf('Slaw'));
+  });
+
   it('removes a meal only after confirming', async () => {
     useStore.setState({ mealEntries: [entry({})] });
     renderRow();

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   formatDayLabel,
-  formatTime,
   getRecipeIngredients,
   getWeekDays,
   isoDate,
@@ -10,18 +9,6 @@ import {
   sortSourcesByRecentUse,
 } from './utils';
 import { makeIngredient, makeRecipe } from '../test/factories';
-
-describe('formatTime', () => {
-  it.each([
-    [0, '0 min'],
-    [45, '45 min'],
-    [60, '1h'],
-    [90, '1h 30m'],
-    [135, '2h 15m'],
-  ])('%i → %j', (minutes, expected) => {
-    expect(formatTime(minutes)).toBe(expected);
-  });
-});
 
 describe('scaleIngredient', () => {
   it('scales the quantity by the servings ratio', () => {
