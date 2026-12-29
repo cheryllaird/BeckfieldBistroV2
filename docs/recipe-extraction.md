@@ -328,6 +328,12 @@ JSON‑LD path.
   treating them as headings shattered flat ingredient lists into bogus sections.
   Both callers (the JSON‑LD path and `parseRecipeText`'s sub‑header filter) share
   this one predicate so they cannot drift.
+- `buildPageIngredientSections(html, lines)` (in `ingredientHeadings.ts`) — the JSON‑LD
+  path's entry point. `recipeIngredient` is a flat list, so many sites show headings
+  only on the page (sainsburysmagazine.co.uk). When the JSON‑LD has none of its own,
+  the headings are read from the page's HTML, but only if the visible list matches the
+  JSON‑LD lines exactly and in order with nothing but headings between them; otherwise
+  the list stays flat. Ingredient text always comes from the JSON‑LD.
 - `flattenInstructions(value)` — normalizes a `schema.org` `recipeInstructions`
   value into an ordered step list. Handles every shape real sites use: a single
   `Text` string (split on block separators — a bare string is **not** walked
@@ -354,7 +360,7 @@ JSON‑LD path.
 
 JSON‑LD helpers live in `api/extract-recipe.ts`: `findJsonLdRecipe(html)` (scans
 `application/ld+json`, handles `@graph` and array `@type`) and `jsonLdToRecipe(ld,
-source)` (→ response shape, or `null` if it has neither ingredients nor steps).
+source, html)` (→ response shape, or `null` if it has neither ingredients nor steps).
 
 ---
 

@@ -6,10 +6,10 @@ import { decryptSecret, type EncryptedValue } from './_utils/crypto.js';
 import { getOcrEngine, preprocessForOcr, assessOcrQuality, type OcrResult } from './_utils/ocr.js';
 import { parseRecipeText } from './_utils/recipeTextParser.js';
 import {
-  buildIngredientSections,
   flattenInstructions,
   parseIsoDuration,
 } from './_utils/recipeParsers.js';
+import { buildPageIngredientSections } from './_utils/ingredientHeadings.js';
 import { safeFetchText } from './_utils/safeFetch.js';
 import {
   BAD_URL_MESSAGE,
@@ -514,8 +514,8 @@ function findJsonLdRecipe(html: string): JsonLdRecipe | null {
 
 // Structures a JSON-LD recipe into the response shape, or null when it carries
 // neither ingredients nor steps (nothing worth returning).
-function jsonLdToRecipe(ld: JsonLdRecipe, source: string): Record<string, unknown> | null {
-  const ingredientSections = buildIngredientSections(ld.recipeIngredient ?? []);
+function jsonLdToRecipe(ld: JsonLdRecipe, source: string, html: string): Record<string, unknown> | null {
+  const ingredientSections = buildPageIngredientSections(html, ld.recipeIngredient ?? []);
   const ingredients = ingredientSections.flatMap((s) => s.ingredients);
   const steps = flattenInstructions(ld.recipeInstructions ?? []);
   if (ingredients.length === 0 && steps.length === 0) return null;
@@ -871,7 +871,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   //    machine-readable recipe, so it's exact to source, free, instant, and
   //    RECITATION-proof. Most recipe sites publish it.
   const ld = findJsonLdRecipe(html);
-  const structured = ld ? jsonLdToRecipe(ld, hostname) : null;
+  const structured = ld ? jsonLdToRecipe(ld, hostname, html) : null;
   // Only short-circuit on structured data that actually carries a method. Some
   // pages publish a JSON-LD Recipe with ingredients but an empty or unreadable
   // recipeInstructions, which would return a recipe with no steps ("missing
