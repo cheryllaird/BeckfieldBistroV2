@@ -41,11 +41,9 @@ export function DayRow({ date }: Props) {
   const [preview, setPreview] = useState<{ entry: MealEntry; recipe: Recipe } | null>(null);
 
   const dayEntries = mealEntries.filter((e) => e.date === iso);
-  const sortedEntries = [...dayEntries].sort((a, b) => {
-    const aOrder = a.mealTime !== undefined ? MEAL_TIME_ORDER[a.mealTime] : 5;
-    const bOrder = b.mealTime !== undefined ? MEAL_TIME_ORDER[b.mealTime] : 5;
-    return aOrder - bOrder;
-  });
+  // An entry with no meal time shows as "Dinner" (MealChip), so it sorts as one.
+  const mealOrder = (entry: MealEntry) => MEAL_TIME_ORDER[entry.mealTime ?? 'dinner'];
+  const sortedEntries = [...dayEntries].sort((a, b) => mealOrder(a) - mealOrder(b));
 
   const getRecipeTitle = (entry: MealEntry) => {
     if (entry.type === 'recipe' && entry.recipeId) {
