@@ -27,6 +27,7 @@ import {
 } from './_utils/extractionTiming.js';
 import { parsePhotoInput, type PhotoPage } from './_utils/photoInput.js';
 import { createLogger, type Logger } from './_utils/log.js';
+import { dropHidden, jsonLdNodes, metaContent, stripTags } from './_utils/htmlScan.js';
 
 // Vercel rejects request bodies over 4.5 MB before the function runs, so the
 // real ceiling is the platform's. The client keeps all pages together under
@@ -121,45 +122,22 @@ function resolveUrl(imageUrl: string, pageUrl: string): string {
 
 function extractPageImage(html: string, pageUrl: string): string {
   // JSON-LD first (most reliable for recipe sites)
-  const scriptRe = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = scriptRe.exec(html)) !== null) {
-    try {
-      const data = JSON.parse(match[1]) as Record<string, unknown>;
-      const items: unknown[] = Array.isArray(data['@graph']) ? (data['@graph'] as unknown[]) : [data];
-      for (const item of items) {
-        const rec = item as Record<string, unknown>;
-        if (rec['@type'] === 'Recipe') {
-          const img = rec.image;
-          let imgUrl = '';
-          if (typeof img === 'string') imgUrl = img;
-          else if (Array.isArray(img)) imgUrl = String(img[0] ?? '');
-          else if (img && typeof img === 'object') imgUrl = String((img as Record<string, unknown>).url ?? '');
-          if (imgUrl) return resolveUrl(imgUrl, pageUrl);
-        }
-      }
-    } catch { /* skip malformed JSON-LD */ }
+  for (const node of jsonLdNodes(html)) {
+    if (node['@type'] !== 'Recipe') continue;
+    const img = node.image;
+    let imgUrl = '';
+    if (typeof img === 'string') imgUrl = img;
+    else if (Array.isArray(img)) imgUrl = String(img[0] ?? '');
+    else if (img && typeof img === 'object') imgUrl = String((img as Record<string, unknown>).url ?? '');
+    if (imgUrl) return resolveUrl(imgUrl, pageUrl);
   }
 
-  // og:image fallback
-  const og =
-    html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ??
-    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-  if (og?.[1]) return resolveUrl(og[1], pageUrl);
-
-  // twitter:image fallback
-  const tw =
-    html.match(/<meta[^>]+(?:name|property)=["']twitter:image["'][^>]+content=["']([^"']+)["']/i) ??
-    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["']twitter:image["']/i);
-  if (tw?.[1]) return resolveUrl(tw[1], pageUrl);
-
-  return '';
+  const social = metaContent(html, 'og:image') || metaContent(html, 'twitter:image');
+  return social ? resolveUrl(social, pageUrl) : '';
 }
 
 function stripHtml(html: string): string {
-  return html
-    .replace(/<(script|style|noscript|head)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
+  return stripTags(dropHidden(html))
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -492,24 +470,9 @@ interface JsonLdRecipe {
 // Finds a schema.org/Recipe node in the page's JSON-LD structured data — the
 // site's own machine-readable recipe, so it is exact to source and needs no model.
 function findJsonLdRecipe(html: string): JsonLdRecipe | null {
-  const scriptRe = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = scriptRe.exec(html)) !== null) {
-    try {
-      const data = JSON.parse(match[1]) as unknown;
-      const graph = (data as Record<string, unknown>)['@graph'];
-      const items: unknown[] = Array.isArray(data) ? data : Array.isArray(graph) ? graph : [data];
-      for (const item of items) {
-        const type = (item as Record<string, unknown>)?.['@type'];
-        if (type === 'Recipe' || (Array.isArray(type) && type.includes('Recipe'))) {
-          return item as JsonLdRecipe;
-        }
-      }
-    } catch {
-      /* skip malformed JSON-LD */
-    }
-  }
-  return null;
+  const recipe = jsonLdNodes(html).find(({ '@type': type }) =>
+    type === 'Recipe' || (Array.isArray(type) && type.includes('Recipe')));
+  return (recipe as JsonLdRecipe | undefined) ?? null;
 }
 
 // Structures a JSON-LD recipe into the response shape, or null when it carries

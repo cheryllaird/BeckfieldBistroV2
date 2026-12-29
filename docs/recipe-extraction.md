@@ -184,6 +184,8 @@ under 3.8 MB (ADR 0021).
 ### 5.3 URL ladder (JSON‑LD first)
 1. Fetch the page (5 s timeout, must be `text/html`); derive `coverImage`
    (`extractPageImage`) and `pageText` (`stripHtml`, newline‑collapsing).
+   The page is untrusted, so both read it through the single‑pass helpers in
+   `api/_utils/htmlScan.ts`; don't scan page HTML with open‑ended regexes.
    A failed fetch ends as **`failed`** with a `urlFetch-*` reason, sorted by
    `api/_utils/fetchErrors.ts`:
    - **Blocked site** (timeout, refused or dropped connection, HTTP

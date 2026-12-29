@@ -2,6 +2,8 @@
 // section and step helpers for the URL JSON-LD structuring, also used by the
 // OCR-text fallback in recipeTextParser.ts.
 
+import { stripTags } from './htmlScan.js';
+
 export interface Ingredient {
   name: string;
   quantity: number;
@@ -16,8 +18,9 @@ export interface IngredientSection {
 
 export function parseIsoDuration(iso: string | undefined): string {
   if (!iso) return '';
-  const h = iso.match(/(\d+)H/i);
-  const m = iso.match(/(\d+)M/i);
+  // At most 9 digits: an open-ended \d+ is quadratic on a long run of digits
+  const h = iso.match(/(\d{1,9})H/i);
+  const m = iso.match(/(\d{1,9})M/i);
   const hours = h ? parseInt(h[1], 10) : 0;
   const mins = m ? parseInt(m[1], 10) : 0;
   if (hours && mins) return `${hours}h ${mins}m`;
@@ -78,8 +81,7 @@ export function parseIngredientLine(line: string): Ingredient {
 // JSON-LD step text sometimes carries HTML (embedded <p>/<br>) or entities;
 // strip them so a step reads as plain prose.
 function cleanStepText(s: string): string {
-  return s
-    .replace(/<[^>]+>/g, ' ')
+  return stripTags(s)
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -111,7 +113,7 @@ export function flattenInstructions(instructions: unknown): string[] {
     if (typeof item === 'string') {
       // A single Text value can hold the whole method; split on block-level
       // separators, falling back to the whole string as one step.
-      for (const part of item.split(/\r?\n|<\/?(?:p|br|li|div)\b[^>]*>/i)) {
+      for (const part of item.split(/\r?\n|<\/?(?:p|br|li|div)\b[^<>]*>/i)) {
         const text = cleanStepText(part);
         if (text) steps.push(text);
       }

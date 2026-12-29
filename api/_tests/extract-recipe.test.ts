@@ -612,6 +612,20 @@ describe('extract-recipe URL path', () => {
     expect(generateContent).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['the JSON-LD image', { image: ['/ld.jpg'] }, 'https://recipes.example.com/ld.jpg'],
+    ['og:image when the JSON-LD has none', {}, 'https://recipes.example.com/og.jpg'],
+  ])('takes the cover from %s', async (_name, extra, expected) => {
+    const html = (ldPage({ ...LD_RECIPE, ...extra }).text as string).replace(
+      '</head>',
+      '<meta property="og:image" content="/og.jpg"></head>',
+    );
+    safeFetchText.mockResolvedValue(page(html));
+    const res = await callUrl();
+
+    expect(res.json.mock.calls[0][0].coverImage).toBe(expected);
+  });
+
   it('no JSON-LD: Gemini structures the page text (url+gemini)', async () => {
     safeFetchText.mockResolvedValue(page('<html><body><p>Soup. 1 onion. Boil.</p></body></html>'));
     generateContent.mockResolvedValue(geminiText(RECIPE_JSON));
