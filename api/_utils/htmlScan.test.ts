@@ -17,6 +17,7 @@ describe('metaContent', () => {
   it.each([
     '<meta property="og:image" content="a.jpg">',
     "<META content='a.jpg' data-x='1' property='og:image' />",
+    '<meta property="og:image" data-content="b" content="a.jpg">',
     '<meta name="description" content="b"><meta property="og:image"><meta name="og:image" content="a.jpg">',
   ])('reads %s', (html) => {
     expect(metaContent(html, 'og:image')).toBe('a.jpg');
@@ -52,6 +53,11 @@ describe('pages built to be slow', () => {
     ['unclosed hidden elements', () => dropHidden(fill('<style><script><head>'))],
     ['unclosed tags', () => stripTags(fill('<a'))],
     ['unclosed tags in a step', () => flattenInstructions([fill('<p ')])],
+    [
+      'deeply nested steps',
+      () => flattenInstructions(JSON.parse(`${'[{"steps":'.repeat(3000)}[${'"a",'.repeat(200_000)}"a"]${'}]'.repeat(3000)}`)),
+    ],
+    ['one long nested step list', () => flattenInstructions([{ steps: Array(200_000).fill('a') }])],
     ['a duration of digits', () => parseIsoDuration(fill('1'))],
   ])('scans %s quickly', (_name, scan) => {
     const started = Date.now();

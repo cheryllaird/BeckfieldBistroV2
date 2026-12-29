@@ -124,12 +124,10 @@ function extractPageImage(html: string, pageUrl: string): string {
   // JSON-LD first (most reliable for recipe sites)
   for (const node of jsonLdNodes(html)) {
     if (node['@type'] !== 'Recipe') continue;
-    const img = node.image;
-    let imgUrl = '';
-    if (typeof img === 'string') imgUrl = img;
-    else if (Array.isArray(img)) imgUrl = String(img[0] ?? '');
-    else if (img && typeof img === 'object') imgUrl = String((img as Record<string, unknown>).url ?? '');
-    if (imgUrl) return resolveUrl(imgUrl, pageUrl);
+    // A URL or an ImageObject, or a list of either
+    const image: unknown = Array.isArray(node.image) ? node.image[0] : node.image;
+    const imgUrl = image && typeof image === 'object' ? (image as Record<string, unknown>).url : image;
+    if (imgUrl && typeof imgUrl === 'string') return resolveUrl(imgUrl, pageUrl);
   }
 
   const social = metaContent(html, 'og:image') || metaContent(html, 'twitter:image');

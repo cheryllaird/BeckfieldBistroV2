@@ -604,6 +604,8 @@ describe('extract-recipe URL path', () => {
 
   it.each([
     ['the JSON-LD image', { image: ['/ld.jpg'] }, 'https://recipes.example.com/ld.jpg'],
+    ['a list of ImageObjects', { image: [{ '@type': 'ImageObject', url: '/ld.jpg' }] }, 'https://recipes.example.com/ld.jpg'],
+    ['og:image when the JSON-LD image is malformed', { image: [{ toString: 1 }] }, 'https://recipes.example.com/og.jpg'],
     ['og:image when the JSON-LD has none', {}, 'https://recipes.example.com/og.jpg'],
   ])('takes the cover from %s', async (_name, extra, expected) => {
     const html = (ldPage({ ...LD_RECIPE, ...extra }).text as string).replace(

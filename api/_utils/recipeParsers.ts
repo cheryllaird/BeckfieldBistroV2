@@ -106,9 +106,20 @@ function cleanStepText(s: string): string {
 //      `@type` was absent or not exactly "HowToSection" — its nested
 //      `itemListElement` is now recursed into regardless of `@type`.
 export function flattenInstructions(instructions: unknown): string[] {
+  const steps: string[] = [];
+  collectSteps(instructions, steps, 0);
+  return steps;
+}
+
+// Real methods nest two or three deep; the limit stops a crafted page recursing.
+const MAX_STEP_DEPTH = 10;
+
+// Adds to one shared list: copying each level's steps into the level above is
+// quadratic on a deeply nested page.
+function collectSteps(instructions: unknown, steps: string[], depth: number): void {
+  if (depth > MAX_STEP_DEPTH) return;
   // A bare string must not be iterated as characters — wrap non-arrays.
   const list = Array.isArray(instructions) ? instructions : [instructions];
-  const steps: string[] = [];
   for (const item of list) {
     if (typeof item === 'string') {
       // A single Text value can hold the whole method; split on block-level
@@ -123,7 +134,7 @@ export function flattenInstructions(instructions: unknown): string[] {
       // whatever its @type (HowToSection, ItemList, or an untyped wrapper).
       const nested = obj.itemListElement ?? obj.steps ?? obj.recipeInstructions;
       if (Array.isArray(nested)) {
-        steps.push(...flattenInstructions(nested));
+        collectSteps(nested, steps, depth + 1);
       } else {
         const text = obj.text ?? obj.name ?? obj.description;
         if (text != null) {
@@ -133,7 +144,6 @@ export function flattenInstructions(instructions: unknown): string[] {
       }
     }
   }
-  return steps.filter(Boolean);
 }
 
 // "For the dressing", "To serve", "To make the paste" — a heading announces the

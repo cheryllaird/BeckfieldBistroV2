@@ -49,7 +49,7 @@ export function jsonLdNodes(html: string): Record<string, unknown>[] {
 export function metaContent(html: string, key: string): string {
   const keyed = new RegExp(`(?:name|property)=["']${key}["']`, 'i');
   for (const { tag } of openingTags(html, 'meta')) {
-    const content = keyed.test(tag) && tag.match(/content=["']([^"']+)["']/i)?.[1];
+    const content = keyed.test(tag) && tag.match(/\scontent=["']([^"']+)["']/i)?.[1];
     if (content) return content;
   }
   return '';
