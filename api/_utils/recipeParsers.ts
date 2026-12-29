@@ -92,6 +92,22 @@ function cleanStepText(s: string): string {
     .trim();
 }
 
+// JSON-LD is written by the site, so a field can hold any type whatever
+// schema.org says. Reads one that should be text: a string, a number, or the
+// first of either in a list. Anything else is ''.
+export function jsonLdText(value: unknown): string {
+  const isText = (v: unknown) => typeof v === 'string' || typeof v === 'number';
+  const found = Array.isArray(value) ? value.find(isText) : value;
+  return isText(found) ? String(found).trim() : '';
+}
+
+// The ingredient lines, whatever shape `recipeIngredient` has: normally a list
+// of strings (kept as they are), but also one string or a list of objects.
+export function jsonLdIngredientLines(value: unknown): string[] {
+  if (Array.isArray(value) && value.every((line) => typeof line === 'string')) return value;
+  return flattenInstructions(value);
+}
+
 // Flattens a schema.org `recipeInstructions` value into an ordered list of step
 // strings. schema.org permits it to be a single Text value, an array of strings,
 // or nested HowToStep/HowToSection objects — and real sites use all three, so
@@ -137,7 +153,9 @@ function collectSteps(instructions: unknown, steps: string[], depth: number): vo
         collectSteps(nested, steps, depth + 1);
       } else {
         const text = obj.text ?? obj.name ?? obj.description;
-        if (text != null) {
+        if (text && typeof text === 'object') {
+          collectSteps(text, steps, depth + 1);
+        } else if (text != null) {
           const cleaned = cleanStepText(String(text));
           if (cleaned) steps.push(cleaned);
         }
