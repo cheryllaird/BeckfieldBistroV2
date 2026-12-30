@@ -89,7 +89,9 @@ Given a recipe web address, the app fetches the page and tries, in order:
    the site's machine-readable recipe, so it is exact to source, instant, free,
    and needs no AI. Most recipe sites publish it. Ingredients,
    steps, yield/servings, and prep/total times are parsed directly (ISO-8601
-   durations converted to friendly text).
+   durations converted to friendly text). If that data lists the ingredients without
+   headings, headings such as "For the sauce" are taken from the page itself, but only
+   when its visible list matches exactly.
 2. **AI structuring of the page text** — if there is no usable structured data,
    the page's visible text is handed to the model to structure into the recipe
    shape.
