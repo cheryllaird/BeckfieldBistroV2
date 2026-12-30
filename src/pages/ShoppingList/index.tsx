@@ -256,8 +256,7 @@ export function ShoppingListPage() {
               <button
                 onClick={() => {
                   pushHistory();
-                  // Clear only the active list's checked items (the store's
-                  // clearCheckedItems would clear both lists).
+                  // Clear only the active list's checked items, not both lists'.
                   setShoppingItems(
                     shoppingItems.filter(
                       (i) => !(i.checked && listTypeOf(i) === activeList)

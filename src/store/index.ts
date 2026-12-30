@@ -165,7 +165,6 @@ interface Store extends AppState {
   removeShoppingItem: (id: string) => void;
   moveShoppingItem: (id: string, to: ShoppingListType) => void;
   reorderShoppingItems: (items: ShoppingItem[]) => void;
-  clearCheckedItems: () => void;
 
   // Pantry actions
   addPantryItem: (item: PantryItem) => void;
@@ -846,13 +845,6 @@ export const useStore = create<Store>()(
       },
 
       reorderShoppingItems: (items) => applyShoppingListUpdate(items, set, get),
-
-      clearCheckedItems: () =>
-        applyShoppingListUpdate(
-          get().shoppingItems.filter((i) => !i.checked),
-          set,
-          get,
-        ),
 
       addPantryItem: (item) => {
         const stamped: PantryItem = { ...item, updatedAt: Date.now() };
