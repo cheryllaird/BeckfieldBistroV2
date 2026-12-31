@@ -92,7 +92,7 @@ The root `test-*.ts` scripts are separate manual smoke checks against live APIs,
 
 ## Install & deployment
 
-- **Live URL**: https://beckfield-bistro.vercel.app. Vercel deploys every push to `main`; the service worker picks up updates silently.
+- **Live URL**: https://beckfield-bistro.vercel.app. Vercel deploys every push to `main`; the service worker downloads updates in the background, and they apply the next time the app is opened or reloaded.
 - **iOS**: Safari → Share → "Add to Home Screen". **Android**: Chrome → "Install app" (or menu → "Add to Home Screen").
 
 ## Working with agents
