@@ -24,4 +24,12 @@ describe('Header user menu', () => {
     expect(useStore.getState().supportPanelOpen).toBe(true);
     expect(screen.queryByRole('button', { name: /sign out/i })).not.toBeInTheDocument();
   });
+
+  it('shows the version and build, with no connection diagnostics', async () => {
+    render(<MemoryRouter><Header /></MemoryRouter>);
+    await userEvent.click(screen.getByRole('button', { name: 'Profile menu' }));
+
+    expect(screen.getByText(`v${__APP_VERSION__} · ${__APP_BUILD__}`)).toBeInTheDocument();
+    expect(screen.queryByText(/browser (online|offline)/)).not.toBeInTheDocument();
+  });
 });
