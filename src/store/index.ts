@@ -184,9 +184,6 @@ interface Store extends AppState {
   deleteAccount: () => Promise<void>;
   setSplashDone: () => void;
 
-  // Source actions
-  addSource: (source: string) => void;
-
   // Settings actions
   setGeminiApiKey: (key: string) => Promise<void>;
   // Records acceptance of the current Terms (lib/legal.ts).
@@ -1019,16 +1016,6 @@ export const useStore = create<Store>()(
       },
 
       setSplashDone: () => set({ splashDone: true }),
-
-      addSource: (source) => {
-        set((s) => ({
-          knownSources: s.knownSources.includes(source)
-            ? s.knownSources
-            : [...s.knownSources, source],
-        }));
-        const scope = scopeOf(get());
-        if (scope) saveKnownSources(scope, get().knownSources);
-      },
 
       acceptTerms: () => {
         const user = get().user;
