@@ -52,6 +52,8 @@ as OCR text) — that would circumvent the filter.
 | Column reflow | `api/_utils/columnReflow.ts` | Rebuilds reading order of side‑by‑side columns from word boxes |
 | Fraction recovery | `api/_utils/fractions.ts` | Finds misread fraction glyphs and decides what the re-read evidence adds up to |
 | Parsers | `api/_utils/recipeParsers.ts` | Deterministic ingredient/step parsing, JSON‑LD helpers' dependencies |
+| Page ingredient headings | `api/_utils/ingredientHeadings.ts` | Recovers ingredient headings from the page when its JSON‑LD list has none |
+| Page scanning | `api/_utils/htmlScan.ts` | Single‑pass reads of untrusted page HTML: JSON‑LD nodes, meta tags, tag stripping |
 | OCR text parser | `api/_utils/recipeTextParser.ts` | `parseRecipeText`, the OCR last‑resort structurer |
 | OCR line clean‑up | `api/_utils/ocrLines.ts` | Bullets, junk, nutrition boxes, unit misreads — line classification for `parseRecipeText` |
 | Fetch errors | `api/_utils/fetchErrors.ts` | Sorts a failed page fetch into blocked site / bad link, with the user message and `urlFetch-*` reason |
@@ -328,8 +330,8 @@ JSON‑LD path.
   ("Dressing"). The **absence of a quantity is deliberately not a signal** —
   unquantified ingredients ("Thai chillies, to taste", "Salt") are ordinary, and
   treating them as headings shattered flat ingredient lists into bogus sections.
-  Both callers (the JSON‑LD path and `parseRecipeText`'s sub‑header filter) share
-  this one predicate so they cannot drift.
+  All callers (the JSON‑LD path, its page‑heading recovery and `parseRecipeText`'s
+  sub‑header filter) share this one predicate so they cannot drift.
 - `buildPageIngredientSections(html, lines)` (in `ingredientHeadings.ts`) — the JSON‑LD
   path's entry point. `recipeIngredient` is a flat list, so many sites show headings
   only on the page (sainsburysmagazine.co.uk). When the JSON‑LD has none of its own,
@@ -413,7 +415,7 @@ persists anything unexpected to Firestore.
 | `failed` | either | No path produced a recipe | — |
 
 **Tracking** — `recordExtractionMethod(method)` (best‑effort; never fails the request):
-- logs `extract-recipe: extractionMethod=<method>`;
+- logs `extraction method` with an `extractionMethod` field (one JSON line, ADR 0025);
 - increments Firestore counters at `analytics/extractionStats` (lifetime) and
   `analytics/extractionStats-YYYY-MM-DD` (daily), each holding
   `{ counts: { <method>: n, … }, fallbackReasons: { <step>-<reason>: n, … }, total }`.
@@ -485,8 +487,8 @@ trace through Tesseract's dynamic `require`. **Removing that glob breaks OCR at 
   unquantified ingredient). No network, key, or fixtures; exits non‑zero on failure.
 - **`forceOcr: true`** in the request body skips vision — use it to exercise/verify the
   OCR path directly.
-- **Server logs** carry `extractionMethod=…`, `ocr confidence=… chars=…
-  columnsReflowed=…`, and gate‑fail reasons. Vercel keeps runtime logs for **1 hour** on
+- **Server logs** are JSON lines (ADR 0025) carrying `extractionMethod`, an `ocr result`
+  with `confidence`, `chars` and `columnsReflowed`, and gate‑fail reasons. Vercel keeps runtime logs for **1 hour** on
   this plan: query them with `since` of 50 minutes or less (`6h`/`24h` fail with "does not
   retain runtime logs for the requested time range"), and read them soon after a report.
   Older failures are only visible as counts and `fallbackReasons` in `analytics/extractionStats`
