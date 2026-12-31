@@ -71,6 +71,52 @@ function idbDel(key: string): Promise<void> {
   );
 }
 
+/** Reads several keys in one transaction, so they all come from the same moment. */
+export function idbGetMany(keys: string[]): Promise<(string | null)[]> {
+  return getDB().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const reqs = keys.map((key) => tx.objectStore(STORE_NAME).get(key));
+        tx.oncomplete = () => resolve(reqs.map((r) => (r.result as string | undefined) ?? null));
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      }),
+  );
+}
+
+/**
+ * Reads `key`, then writes whatever `decide` returns for it, in one transaction:
+ * all of the entries are stored or none are, and no other window can write in
+ * between. Unlike `idbStorage.setItem`, rejects when the write fails.
+ */
+export function idbUpdate(
+  key: string,
+  decide: (current: string | null) => Record<string, string>,
+): Promise<void> {
+  return getDB().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.get(key);
+        req.onsuccess = () => {
+          try {
+            const entries = decide((req.result as string | undefined) ?? null);
+            for (const [k, value] of Object.entries(entries)) store.put(value, k);
+          } catch (e) {
+            reject(e);
+            tx.abort();
+          }
+        };
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        // Running out of space aborts the transaction without an error event.
+        tx.onabort = () => reject(tx.error);
+      }),
+  );
+}
+
 export const idbStorage: StateStorage = {
   getItem: async (name) => {
     try {

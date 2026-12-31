@@ -11,3 +11,12 @@ export const idbStorage = {
     data.delete(key);
   },
 };
+
+export const idbGetMany = async (keys: string[]) => keys.map((key) => data.get(key) ?? null);
+
+export const idbUpdate = async (
+  key: string,
+  decide: (current: string | null) => Record<string, string>,
+) => {
+  for (const [k, value] of Object.entries(decide(data.get(key) ?? null))) data.set(k, value);
+};

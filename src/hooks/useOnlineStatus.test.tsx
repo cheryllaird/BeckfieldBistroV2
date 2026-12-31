@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useOnlineStatus } from './useOnlineStatus';
-import { waitForServerSync } from '../lib/firestore';
+import { reconnectFirestore, waitForServerSync } from '../lib/firestore';
 
 vi.mock('../lib/firestore');
 
@@ -43,6 +43,21 @@ describe('useOnlineStatus', () => {
     await flush();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(result.current).toEqual({ isOnline: true, isSyncing: false });
+  });
+
+  it('reconnects sync when a check finds the signal is back, with no browser event', async () => {
+    vi.useFakeTimers();
+    vi.mocked(reconnectFirestore).mockClear();
+    probeFails();
+    const { result } = renderHook(() => useOnlineStatus());
+    await flush();
+    expect(result.current.isOnline).toBe(false);
+    expect(reconnectFirestore).not.toHaveBeenCalled();
+
+    probeSucceeds();
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(result.current.isOnline).toBe(true);
+    expect(reconnectFirestore).toHaveBeenCalledTimes(1);
   });
 
   it('detects being offline when the browser wrongly claims online', async () => {

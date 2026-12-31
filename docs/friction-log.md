@@ -29,6 +29,16 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2026-12-31: enableNetwork() doesn't do what our comments said, and only a real-SDK check showed it
+- **Status:** open
+- **Who:** agent (interactive)
+- **Task:** cutting the delay between two devices on the shopping list (ADR 0030)
+- **Friction:** `lib/firestore.ts` treated `enableNetwork()` as a cheap wake-up. On an open stream
+  it opens a second one and leaves the first running. The unit tests fake the SDK, so they passed
+  either way; it took a throwaway Chromium page against a silent local server to see it.
+- **Suggested fix:** keep a small real-SDK connection check in the repo, run when `firebase` is
+  upgraded.
+
 ### 2026-12-27: "Makes no Firebase calls" was tested with mocks, so a real one went unnoticed
 - **Status:** fixed in this PR (`PublicRecipe.test.tsx` fails if `lib/firebase` is loaded at all)
 - **Who:** agent (review follow-up on PR #305)

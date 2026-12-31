@@ -9,6 +9,7 @@ import {
   getDocsFromCache,
   writeBatch,
   addDoc,
+  disableNetwork,
   enableNetwork,
   waitForPendingWrites,
 } from 'firebase/firestore';
@@ -18,6 +19,7 @@ import type { ShoppingItemPatch } from './shoppingSync';
 import type { User } from 'firebase/auth';
 import { authedFetch } from './apiClient';
 import { reportError } from './errorReporting';
+import { flushPersistedState } from './storePersistence';
 import { safePageCount } from './recipePages';
 import { isPageUnloading } from './pageLifecycle';
 import { RecipeSaveRefusedError } from './recipeSaveErrors';
@@ -73,6 +75,8 @@ export function recoverIfSdkCrashed(err: unknown): boolean {
     // to a single reload attempt.
   }
   console.error('Firestore SDK crashed with an internal assertion; reloading to recover.', err);
+  // A shopping change the crashed SDK refused survives only in the saved store.
+  void flushPersistedState();
   // Give the error log a beat to flush, then restart the app.
   setTimeout(() => window.location.reload(), 300);
   return true;
@@ -130,90 +134,79 @@ function keepUnsent(
   };
 }
 
-// How long an enableNetwork() call suppresses the next one. See
-// ensureFirestoreOnline for why throttling matters.
-const ENABLE_NETWORK_THROTTLE_MS = 10_000;
-let _lastEnableNetworkAt = 0;
-let _trailingWakeTimer: ReturnType<typeof setTimeout> | null = null;
+// How long a change may go unconfirmed by the server before the connection is
+// assumed dead.
+const UNSENT_CHECK_MS = 10_000;
+// A second restart this soon after one would only interrupt it.
+const MIN_RECONNECT_GAP_MS = 2_000;
+let _lastReconnectAt = 0;
+let _unsentCheckTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelUnsentCheck(): void {
+  if (_unsentCheckTimer !== null) clearTimeout(_unsentCheckTimer);
+  _unsentCheckTimer = null;
+}
 
 /**
- * Forces the Firestore SDK back online, throttled.
+ * Drops the realtime connection and opens a new one (ADR 0030).
  *
- * On mobile PWAs the realtime connection goes dormant whenever the app is
- * backgrounded (screen locked / tab hidden) and does not always re-establish on
- * its own — the "SDK stuck offline" behaviour seen in production here. While
- * dormant the onSnapshot listeners stop receiving server pushes and queued
- * writes never reach the server, so an edit made on one device never appears on
- * another. Calling enableNetwork wakes the connection back up, so we invoke it
- * whenever cross-device sync is expected to resume.
+ * On mobile PWAs the connection goes dormant while the app is backgrounded, and
+ * the SDK may not notice: listeners stop receiving changes and queued writes
+ * don't reach the server. This gets both moving again; queued writes are kept
+ * and sent on the new connection.
  *
- * BUT enableNetwork is not free: each call can force the watch stream to
- * restart, and a restart mid-flight is exactly what drives Firestore's fatal
- * "INTERNAL ASSERTION FAILED (ID: ca9), pendingResponses < 0" crash
- * (firebase-js-sdk#9267 / #8250) — the watch aggregator receives more target
- * acks than it recorded requests for. This app used to call enableNetwork from
- * every write path and every focus/visibility/online event, so two devices
- * actively editing the shopping list produced a storm of enableNetwork calls —
- * a continuous stream-restart pressure that made the race fire routinely.
- *
- * So collapse the storm: fire at most once per throttle window. The leading
- * edge fires immediately (the first write in a burst, or a resume after an
- * idle period wakes the SDK right away). Calls inside the window are not
- * dropped: they collapse into one trailing wake at the end of the window, so
- * every change is followed by a wake within ENABLE_NETWORK_THROTTLE_MS. Without
- * that trailing edge, a change made just after another wake (e.g. planning a
- * meal right after the app was foregrounded) got no wake at all, and if the
- * connection had gone dormant the change sat in the local queue until the app
- * was next opened — "device B never saw the plan". `force` bypasses the
- * throttle for genuine resume transitions (app foregrounded / network
- * restored), which are infrequent and are precisely when a dormant SDK must be
- * re-woken.
+ * Never call enableNetwork on its own. On an open stream it marks the stream as
+ * not started and opens another *without closing the first*, so both keep feeding
+ * the SDK. That leaks connections, makes writes wait for a new handshake, and is
+ * the likely trigger of the fatal "INTERNAL ASSERTION FAILED (ID: ca9),
+ * pendingResponses < 0" crash (firebase-js-sdk#9267 / #8250). Disabling first
+ * closes the old streams properly, as the SDK itself does on an online event.
  */
-export function ensureFirestoreOnline(force = false): void {
+export function reconnectFirestore(): void {
   if (!db) return;
   const now = Date.now();
-  const sinceLast = now - _lastEnableNetworkAt;
-  if (!force && sinceLast < ENABLE_NETWORK_THROTTLE_MS) {
-    if (_trailingWakeTimer === null) {
-      _trailingWakeTimer = setTimeout(() => {
-        _trailingWakeTimer = null;
-        ensureFirestoreOnline();
-      }, ENABLE_NETWORK_THROTTLE_MS - sinceLast);
-    }
-    return;
-  }
-  // This wake covers any trailing one that was pending.
-  if (_trailingWakeTimer !== null) {
-    clearTimeout(_trailingWakeTimer);
-    _trailingWakeTimer = null;
-  }
-  _lastEnableNetworkAt = now;
+  if (now - _lastReconnectAt < MIN_RECONNECT_GAP_MS) return;
+  _lastReconnectAt = now;
+  cancelUnsentCheck();
+  // Both are queued now, rather than one after the other settles, so the app
+  // being hidden part-way can't leave the network switched off.
+  disableNetwork(db).catch(() => {});
   enableNetwork(db).catch(() => {});
 }
 
 /**
- * Best-effort flush of locally-queued writes to the server, called when the app
- * is about to be hidden/closed (see connectivity.ts).
- *
- * Writes are always durably queued in IndexedDB by persistentLocalCache before
- * the SDK round-trips, so nothing is lost if the app dies — the queue replays on
- * the next launch. But that means a change made on this device only reaches the
- * server (and therefore other devices) once this app is reopened. Nudging the
- * network on the way out gives the SDK a chance to drain the queue while the
- * page is still alive, so the common "tick an item then swipe the app away" case
- * propagates immediately instead of waiting for the next cold start.
- *
- * This is best-effort by nature: the browser may suspend or kill the page before
- * the flush completes (page-unload work cannot be awaited reliably), in which
- * case the durable queue + next-launch replay remains the backstop. enableNetwork
- * is fire-and-forget; waitForPendingWrites is only used to know when the drain
- * finished for callers that can act on it.
+ * Backstop for a connection that died without the SDK noticing: called with
+ * every write, it reconnects if the server hasn't confirmed the write within
+ * UNSENT_CHECK_MS. A healthy connection is left alone, so a change goes straight
+ * out on the open stream. One check covers a burst of changes.
+ */
+export function ensureFirestoreOnline(): void {
+  const firestore = db;
+  if (!firestore || _unsentCheckTimer !== null) return;
+  const timer = setTimeout(() => {
+    _unsentCheckTimer = null;
+    reconnectFirestore();
+  }, UNSENT_CHECK_MS);
+  _unsentCheckTimer = timer;
+  const confirmed = () => {
+    if (_unsentCheckTimer === timer) cancelUnsentCheck();
+  };
+  // Asked just after the caller has queued its write, so the answer includes it.
+  // A rejection (account changed, SDK crashed) means there's nothing to wait for;
+  // the write itself reports a crash.
+  void Promise.resolve()
+    .then(() => waitForPendingWrites(firestore))
+    .then(confirmed, confirmed);
+}
+
+/**
+ * Waits for locally-queued writes to reach the server. Used before copying an
+ * account's library to its bistro (see runMigration in store/index.ts). Writes
+ * are durably queued in IndexedDB, so any that don't make it replay on the next
+ * launch. Never settles while offline.
  */
 export function flushPendingWrites(): Promise<void> {
   if (!db) return Promise.resolve();
-  // Throttled wake (shared budget with writes), so rapid tab-flipping can't
-  // turn the hide handler into another enableNetwork storm. waitForPendingWrites
-  // still drains the queue regardless of whether the wake actually fired.
   ensureFirestoreOnline();
   return waitForPendingWrites(db).catch(() => {});
 }
@@ -221,10 +214,8 @@ export function flushPendingWrites(): Promise<void> {
 /**
  * Resolves once every write queued before the call has been acknowledged by
  * the server — i.e. this device is up to date with it. Never settles while
- * offline. Deliberately does not wake the network itself: the connectivity
- * manager already forces a wake on the `online` event, and a second
- * enableNetwork alongside it is the stream-restart pressure that
- * ensureFirestoreOnline exists to avoid.
+ * offline. Deliberately does not reconnect: the SDK does that itself on the
+ * browser's `online` event, and networkStatus when only its probe noticed.
  */
 export function waitForServerSync(): Promise<void> {
   if (!db) return Promise.resolve();
@@ -414,7 +405,6 @@ function keepUnsentRecipe(bistroId: string, recipe: Recipe): RecipeSaveRefusedEr
 }
 
 export function saveRecipe(bistroId: string, recipe: Recipe): Promise<void> {
-  // Re-enable network in case the SDK got stuck in offline mode.
   ensureFirestoreOnline();
 
   let writePromise: Promise<void>;

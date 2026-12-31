@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { signOut as firebaseSignOut } from 'firebase/auth';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { idbStorage } from '../lib/idbStorage';
+import { flushPersistedState, statePersistStorage, type PersistedState } from '../lib/storePersistence';
 import { createMemoryStorage, isDevPreview } from '../lib/devPreview';
 import { LEGAL } from '../lib/legal';
 import { shouldShowTipPrompt } from '../lib/tips';
@@ -992,6 +992,8 @@ export const useStore = create<Store>()(
           supportPanelOpen: false,
           recipePages: {},
         });
+        // Saves are delayed; don't leave this account's data on the device meanwhile.
+        await flushPersistedState();
       },
 
       deleteAccount: async () => {
@@ -1233,15 +1235,11 @@ export const useStore = create<Store>()(
     }),
     {
       name: 'bistro-storage-v2',
-      // IndexedDB-backed storage (see idbStorage). localStorage's ~5MB quota was
-      // overflowed by recipes' embedded base64 images, which made the persist
-      // write throw inside set() and reverted state on refresh. IndexedDB has a
-      // far larger quota, so the full state — images included — persists for a
-      // reliable offline library. The adapter also swallows write errors so a
-      // persist failure can never throw out of a store action.
+      // IndexedDB-backed, with saves grouped and recipes (which hold the photos)
+      // written only when they change: see storePersistence.ts and ADR 0030.
       // The dev-only page preview persists to memory, so it never touches
       // the real app's IndexedDB state on the same origin.
-      storage: createJSONStorage(() => (isDevPreview ? createMemoryStorage() : idbStorage)),
+      storage: isDevPreview ? createJSONStorage<PersistedState>(createMemoryStorage) : statePersistStorage,
       // Persist auth identity AND data collections so the library loads
       // immediately from storage when offline, without waiting for Firestore's
       // own IndexedDB cache (which requires a live auth token to initialise and

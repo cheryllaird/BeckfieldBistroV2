@@ -567,3 +567,20 @@ describe('writes lost to an SDK crash (#242)', () => {
     expect(readUnsentWrites()).toEqual([]);
   });
 });
+
+describe('saving to the device', () => {
+  it("leaves none of the account's data behind once sign-out finishes", async () => {
+    const { idbGetMany } = await import('../lib/idbStorage');
+    const { flushPersistedState } = await import('../lib/storePersistence');
+    const saved = async () => (await idbGetMany(['bistro-storage-v2', 'bistro-storage-v2:recipes'])).join();
+    signedIn();
+    useStore.setState({ recipes: [makeRecipe({ title: 'Secret stew' })] });
+    await flushPersistedState();
+    expect(await saved()).toContain('Secret stew');
+    expect(await saved()).toContain(USER.email);
+
+    await useStore.getState().signOut();
+    expect(await saved()).not.toContain('Secret stew');
+    expect(await saved()).not.toContain(USER.email);
+  });
+});

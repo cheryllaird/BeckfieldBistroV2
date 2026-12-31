@@ -56,3 +56,4 @@ Not needed for: bug fixes, UI tweaks, refactors that keep behaviour and structur
 | [0027](0027-keep-recipe-saves-a-crashed-sdk-refused.md) | Keep recipe saves a crashed Firestore SDK refused, and ignore crashes while the page unloads | Accepted |
 | [0028](0028-public-recipe-links.md) | Serve public recipe links from an unauthenticated API handler | Accepted |
 | [0029](0029-apply-updates-when-the-app-opens.md) | Download updates in the background and apply them when the app next opens | Accepted |
+| [0030](0030-reconnect-cleanly-and-save-recipes-separately.md) | Reconnect Firestore only by closing it first, and save recipes separately from the rest | Accepted |

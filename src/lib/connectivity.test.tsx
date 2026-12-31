@@ -7,12 +7,15 @@ const { reportError, recoverIfSdkCrashed } = vi.hoisted(() => ({
 
 vi.mock('./errorReporting', () => ({ reportError }));
 vi.mock('./firestore', () => ({
-  ensureFirestoreOnline: vi.fn(),
-  flushPendingWrites: vi.fn(),
+  reconnectFirestore: vi.fn(),
   recoverIfSdkCrashed,
 }));
 
-import { startConnectivityManager } from './connectivity';
+vi.mock('./storePersistence', () => ({ flushPersistedState: vi.fn() }));
+
+import { STALE_AFTER_MS, startConnectivityManager } from './connectivity';
+import { reconnectFirestore } from './firestore';
+import { flushPersistedState } from './storePersistence';
 import { isPageUnloading, setPageUnloading } from './pageLifecycle';
 
 let stop: () => void;
@@ -61,5 +64,65 @@ describe('startConnectivityManager page lifecycle (ADR 0027)', () => {
     window.dispatchEvent(new Event('pagehide'));
     window.dispatchEvent(new Event('pageshow'));
     expect(isPageUnloading()).toBe(false);
+  });
+});
+
+describe('returning to the app (ADR 0030)', () => {
+  let visibility: DocumentVisibilityState;
+  const setVisibility = (state: DocumentVisibilityState) => {
+    visibility = state;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const settle = () => vi.advanceTimersByTime(300);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    visibility = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    vi.mocked(reconnectFirestore).mockClear();
+    vi.mocked(flushPersistedState).mockClear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('opens one new connection after a while away, however many signals fire', () => {
+    setVisibility('hidden');
+    vi.advanceTimersByTime(STALE_AFTER_MS);
+    setVisibility('visible');
+    window.dispatchEvent(new Event('focus'));
+    settle();
+    window.dispatchEvent(new Event('focus'));
+    settle();
+    expect(reconnectFirestore).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the connection after a brief absence', () => {
+    setVisibility('hidden');
+    vi.advanceTimersByTime(1_000);
+    setVisibility('visible');
+    settle();
+    expect(reconnectFirestore).not.toHaveBeenCalled();
+  });
+
+  it('still reconnects later when the app is hidden again before it could', () => {
+    setVisibility('hidden');
+    vi.advanceTimersByTime(STALE_AFTER_MS);
+    setVisibility('visible');
+    setVisibility('hidden');
+    settle();
+    expect(reconnectFirestore).not.toHaveBeenCalled();
+    setVisibility('visible');
+    settle();
+    expect(reconnectFirestore).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves the store at once when the app is hidden or closed', () => {
+    setVisibility('hidden');
+    expect(flushPersistedState).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(flushPersistedState).toHaveBeenCalledTimes(2);
   });
 });

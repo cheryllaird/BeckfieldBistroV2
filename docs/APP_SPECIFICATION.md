@@ -545,7 +545,9 @@ explicit list) belong to **Immediate**, so existing lists carry over unchanged.
 ## 10. Sync & conflict resolution
 
 All bistro data live-syncs across every member's devices; an edit on one device
-appears on another without manual refresh. The functional guarantees:
+appears on another without manual refresh. Reopening the app after more than a few
+seconds in the background starts a fresh connection, so changes made meanwhile
+arrive promptly (ADR 0030). The functional guarantees:
 
 - **Recency-based merge for most data** (recipes, meal entries, pantry): incoming
   updates are reconciled per-item by which copy is newer, so an edit made on one
