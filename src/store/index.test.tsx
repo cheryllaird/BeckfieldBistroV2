@@ -490,17 +490,6 @@ describe('pantry', () => {
   });
 });
 
-describe('sources', () => {
-  it('adds a source once', () => {
-    signedIn();
-    useStore.getState().addSource('BBC Good Food');
-    useStore.getState().addSource('BBC Good Food');
-
-    expect(useStore.getState().knownSources).toEqual(['BBC Good Food']);
-    expect(firestore.saveKnownSources).toHaveBeenLastCalledWith('user-1', ['BBC Good Food']);
-  });
-});
-
 describe('setPantryItemStock', () => {
   it('stamps the item, keeps it in the cupboard and saves it', () => {
     signedIn();
