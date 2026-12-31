@@ -425,13 +425,13 @@ describe('shopping list', () => {
     });
   });
 
-  it('clears all checked items in one batch', () => {
+  it('tombstones every item dropped from the list in one batch', () => {
     signedIn();
     useStore.setState({
       shoppingItems: [item('a', 0, { checked: true }), item('b', 1), item('c', 2, { checked: true })],
     });
 
-    useStore.getState().clearCheckedItems();
+    useStore.getState().setShoppingItems(useStore.getState().shoppingItems.filter((i) => !i.checked));
 
     expect(useStore.getState().shoppingItems.map((i) => i.id)).toEqual(['b']);
     expect(Object.keys(useStore.getState().shoppingTombstones).sort()).toEqual(['a', 'c']);
