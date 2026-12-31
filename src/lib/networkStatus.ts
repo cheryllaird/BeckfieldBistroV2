@@ -1,4 +1,4 @@
-import { waitForServerSync } from './firestore';
+import { reconnectFirestore, waitForServerSync } from './firestore';
 
 // Shared online/offline state behind useOnlineStatus.
 //
@@ -81,7 +81,10 @@ function probe(): Promise<void> {
     .then(
       () => {
         // The browser may have reported offline while the request was out.
-        if (navigator.onLine) goOnline();
+        if (!navigator.onLine) return;
+        // No `online` event told the SDK, which may be up to a minute from retrying.
+        if (!status.isOnline) reconnectFirestore();
+        goOnline();
       },
       goOffline,
     )

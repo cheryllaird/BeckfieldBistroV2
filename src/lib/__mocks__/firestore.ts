@@ -33,6 +33,7 @@ export const saveShelfOverride = vi.fn();
 export const deleteShelfOverride = vi.fn();
 export const recoverIfSdkCrashed = vi.fn();
 export const ensureFirestoreOnline = vi.fn(async () => {});
+export const reconnectFirestore = vi.fn();
 export const flushPendingWrites = vi.fn(async () => {});
 export const waitForServerSync = vi.fn(async () => {});
 export const setDataRoot = vi.fn();

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Real lib/firestore, fake SDK: only the wake (enableNetwork) and the write
+// Real lib/firestore, fake SDK: only the reconnect (network off, then on) and the write
 // calls matter here.
 const enableNetwork = vi.fn(async () => {});
+const disableNetwork = vi.fn(async () => {});
+const waitForPendingWrites = vi.fn(async () => {});
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_db: unknown, ...segments: string[]) => ({ path: segments.join('/') })),
   doc: vi.fn((parent: { path?: string } | undefined, id: string) => ({ path: `${parent?.path}/${id}` })),
@@ -15,13 +17,15 @@ vi.mock('firebase/firestore', () => ({
   writeBatch: vi.fn(() => ({ set: vi.fn(), commit: vi.fn(async () => {}) })),
   addDoc: vi.fn(async () => {}),
   enableNetwork: () => enableNetwork(),
-  waitForPendingWrites: vi.fn(async () => {}),
+  disableNetwork: () => disableNetwork(),
+  waitForPendingWrites: () => waitForPendingWrites(),
 }));
 const firebaseAuth = vi.hoisted(() => ({ currentUser: null as null | { uid: string } }));
 vi.mock('./firebase', () => ({ db: {}, auth: firebaseAuth }));
 vi.mock('./apiClient', () => ({ authedFetch: vi.fn() }));
+vi.mock('./idbStorage');
 
-const THROTTLE = 10_000;
+const UNSENT_CHECK = 10_000;
 
 // The throttle state is module-level, so load a fresh copy per test.
 async function load() {
@@ -33,65 +37,79 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   enableNetwork.mockClear();
+  disableNetwork.mockClear();
+  waitForPendingWrites.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('ensureFirestoreOnline', () => {
-  it('wakes the connection immediately on the first change', async () => {
+describe('a change made on this device', () => {
+  const neverConfirmed = () => waitForPendingWrites.mockReturnValue(new Promise(() => {}));
+
+  it('goes out on the open connection, without restarting it', async () => {
     const fs = await load();
-    fs.saveMealEntry('b', { id: 'm1' } as never);
-    expect(enableNetwork).toHaveBeenCalledTimes(1);
-  });
-
-  it('still wakes after a change made inside the throttle window', async () => {
-    const fs = await load();
-    fs.ensureFirestoreOnline(true); // app foregrounded
-    expect(enableNetwork).toHaveBeenCalledTimes(1);
-
-    vi.advanceTimersByTime(2_000);
-    fs.saveMealEntry('b', { id: 'm1' } as never);
-    expect(enableNetwork).toHaveBeenCalledTimes(1);
-
-    vi.advanceTimersByTime(THROTTLE - 2_000);
-    expect(enableNetwork).toHaveBeenCalledTimes(2);
-  });
-
-  it('collapses a burst of changes into one trailing wake', async () => {
-    const fs = await load();
-    fs.saveMealEntry('b', { id: 'm1' } as never);
-    for (let i = 0; i < 20; i++) {
-      vi.advanceTimersByTime(300);
-      fs.saveMealEntry('b', { id: `m${i + 2}` } as never);
+    for (let i = 0; i < 5; i++) {
+      fs.patchShoppingItems('b', [{ id: `i${i}`, checked: true, checkedAt: 1 }]);
+      await vi.advanceTimersByTimeAsync(3_000);
     }
-    expect(enableNetwork).toHaveBeenCalledTimes(1);
-
-    vi.advanceTimersByTime(THROTTLE);
-    expect(enableNetwork).toHaveBeenCalledTimes(2);
-
-    // Nothing left pending once the burst has been covered.
-    vi.advanceTimersByTime(THROTTLE * 3);
-    expect(enableNetwork).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(UNSENT_CHECK * 2);
+    expect(disableNetwork).not.toHaveBeenCalled();
+    expect(enableNetwork).not.toHaveBeenCalled();
   });
 
-  it('a forced wake cancels a pending trailing wake', async () => {
+  it('reconnects once for a burst the server never confirms', async () => {
+    neverConfirmed();
     const fs = await load();
-    fs.ensureFirestoreOnline();
-    vi.advanceTimersByTime(1_000);
-    fs.ensureFirestoreOnline(); // schedules a trailing wake
-    fs.ensureFirestoreOnline(true); // resume: wakes now
-    expect(enableNetwork).toHaveBeenCalledTimes(2);
-
-    vi.advanceTimersByTime(THROTTLE * 2);
-    expect(enableNetwork).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < 5; i++) {
+      fs.saveMealEntry('b', { id: `m${i}` } as never);
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    expect(enableNetwork).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(UNSENT_CHECK * 3);
+    expect(disableNetwork).toHaveBeenCalledTimes(1);
+    expect(enableNetwork).toHaveBeenCalledTimes(1);
   });
 
-  it('wakes the connection when accepting a shared recipe', async () => {
+  it('is checked afresh after an earlier one was confirmed', async () => {
+    const fs = await load();
+    fs.saveMealEntry('b', { id: 'm1' } as never);
+    await vi.advanceTimersByTimeAsync(1_000);
+    neverConfirmed();
+    fs.saveMealEntry('b', { id: 'm2' } as never);
+    await vi.advanceTimersByTimeAsync(UNSENT_CHECK);
+    expect(enableNetwork).toHaveBeenCalledTimes(1);
+  });
+
+  it('covers accepting a shared recipe', async () => {
+    neverConfirmed();
     const fs = await load();
     await fs.acceptShare('s1', 'b', 'me', { title: 'Soup' } as never).catch(() => {});
-    expect(enableNetwork).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(UNSENT_CHECK);
+    expect(enableNetwork).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('reconnectFirestore', () => {
+  it('closes the old connection and queues the new one straight away', async () => {
+    const fs = await load();
+    // Never settles, as when the app is hidden again part-way.
+    disableNetwork.mockReturnValueOnce(new Promise(() => {}));
+    fs.reconnectFirestore();
+    expect(disableNetwork).toHaveBeenCalledTimes(1);
+    expect(enableNetwork).toHaveBeenCalledTimes(1);
+    expect(disableNetwork.mock.invocationCallOrder[0]).toBeLessThan(enableNetwork.mock.invocationCallOrder[0]);
+  });
+
+  it('ignores a second call while the first is still connecting', async () => {
+    const fs = await load();
+    fs.reconnectFirestore();
+    fs.reconnectFirestore();
+    expect(enableNetwork).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5_000);
+    fs.reconnectFirestore();
+    expect(enableNetwork).toHaveBeenCalledTimes(2);
   });
 });
 

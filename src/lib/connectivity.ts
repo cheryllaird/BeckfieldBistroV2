@@ -1,6 +1,7 @@
-import { ensureFirestoreOnline, flushPendingWrites, recoverIfSdkCrashed } from './firestore';
+import { reconnectFirestore, recoverIfSdkCrashed } from './firestore';
 import { reportError } from './errorReporting';
 import { setPageUnloading } from './pageLifecycle';
+import { flushPersistedState } from './storePersistence';
 
 // Keeps the Firestore realtime connection alive across the lifecycle events that
 // routinely put a mobile PWA to sleep.
@@ -9,15 +10,16 @@ import { setPageUnloading } from './pageLifecycle';
 // Firestore connection. It does not reliably re-establish on resume, which
 // leaves the onSnapshot listeners silent — so changes made on another device
 // (e.g. a shopping-list item checked off on a partner's phone) never arrive
-// until a full reload. Forcing enableNetwork() the moment the app returns to the
-// foreground, or the device reports it's back online, wakes the listeners and
-// flushes any writes that were queued while dormant.
+// until a full reload. Coming back after STALE_AFTER_MS or more in the background
+// therefore opens a new connection (reconnectFirestore, ADR 0030). A shorter
+// absence leaves the connection alone, and the SDK reconnects by itself on the
+// browser's `online` event.
 //
-// A resume commonly fires several of these signals at once — focus AND
-// visibilitychange, sometimes with online — and each enableNetwork can restart
-// the watch stream, whose mid-flight restart is what triggers the fatal ca9
-// assertion (see ensureFirestoreOnline). So coalesce the burst: schedule a
-// single forced wake on the next tick and let the duplicates collapse into it.
+// A resume commonly fires several signals at once (focus AND visibilitychange),
+// so the burst is coalesced into a single check on the next tick.
+
+/** How long in the background before the connection is assumed dead. */
+export const STALE_AFTER_MS = 5_000;
 
 let started = false;
 
@@ -25,30 +27,32 @@ export function startConnectivityManager(): () => void {
   if (started || typeof window === 'undefined') return () => {};
   started = true;
 
-  // Coalesces the multiple resume signals that fire together into one forced
-  // enableNetwork. `force` bypasses the throttle because a real resume is when
-  // the SDK is most likely dormant and must be re-woken.
-  let wakeTimer: ReturnType<typeof setTimeout> | null = null;
-  const scheduleWake = () => {
-    if (wakeTimer !== null) return;
-    wakeTimer = setTimeout(() => {
-      wakeTimer = null;
-      ensureFirestoreOnline(true);
+  // When the app went to the background; null once a return has been handled.
+  let hiddenAt: number | null = document.visibilityState === 'hidden' ? Date.now() : null;
+  let returnTimer: ReturnType<typeof setTimeout> | null = null;
+  const onReturn = () => {
+    if (returnTimer !== null || document.visibilityState === 'hidden') return;
+    returnTimer = setTimeout(() => {
+      returnTimer = null;
+      // Hidden again already: keep hiddenAt for the next time the app is opened.
+      if (hiddenAt === null || document.visibilityState === 'hidden') return;
+      const away = Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (away >= STALE_AFTER_MS) reconnectFirestore();
     }, 250);
   };
 
-  // Becoming visible again: wake the connection so listeners resume.
-  // Becoming hidden: the app is being backgrounded or closed — drain any
-  // queued writes to the server now, while the page is still alive, so a change
-  // just made on this device reaches other devices without waiting for the next
-  // launch. Best-effort: the browser may kill the page first, in which case the
-  // durable IndexedDB queue replays on relaunch (see flushPendingWrites).
-  const onVisibilityChange = () => {
-    if (document.visibilityState === 'visible') scheduleWake();
-    else flushPendingWrites();
+  // Being backgrounded or closed: save the store to this device now, as saves
+  // are otherwise delayed slightly. Changes for the server have already been
+  // sent, or are queued in Firestore's IndexedDB and replay on relaunch.
+  const onLeaving = () => {
+    hiddenAt ??= Date.now();
+    void flushPersistedState();
   };
-  const wakeIfVisible = () => {
-    if (document.visibilityState === 'visible') scheduleWake();
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') onReturn();
+    else onLeaving();
   };
 
   // Fatal Firestore SDK crashes ("INTERNAL ASSERTION FAILED") are thrown from
@@ -70,15 +74,14 @@ export function startConnectivityManager(): () => void {
     recoverIfSdkCrashed(e.reason);
   };
 
-  window.addEventListener('online', scheduleWake);
-  window.addEventListener('focus', wakeIfVisible);
+  window.addEventListener('focus', onReturn);
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('error', onWindowError);
   window.addEventListener('unhandledrejection', onUnhandledRejection);
   // pagehide is the most reliable "app is going away" signal on mobile Safari,
   // where it can fire without a preceding visibilitychange when the PWA is
   // swiped away.
-  window.addEventListener('pagehide', flushPendingWrites);
+  window.addEventListener('pagehide', onLeaving);
   // Once the page starts going away, an SDK crash from its streams being torn
   // down is not a crash to recover from or report (ADR 0027); a page restored
   // from the back/forward cache is alive again.
@@ -86,21 +89,16 @@ export function startConnectivityManager(): () => void {
   window.addEventListener('pagehide', markUnloading);
   window.addEventListener('pageshow', markAlive);
 
-  // Kick once on startup in case the SDK initialised while the connection was
-  // dormant (cold launch from a locked phone).
-  ensureFirestoreOnline(true);
-
   return () => {
-    window.removeEventListener('online', scheduleWake);
-    window.removeEventListener('focus', wakeIfVisible);
+    window.removeEventListener('focus', onReturn);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('error', onWindowError);
     window.removeEventListener('unhandledrejection', onUnhandledRejection);
-    window.removeEventListener('pagehide', flushPendingWrites);
+    window.removeEventListener('pagehide', onLeaving);
     window.removeEventListener('beforeunload', markUnloading);
     window.removeEventListener('pagehide', markUnloading);
     window.removeEventListener('pageshow', markAlive);
-    if (wakeTimer !== null) clearTimeout(wakeTimer);
+    if (returnTimer !== null) clearTimeout(returnTimer);
     started = false;
   };
 }
