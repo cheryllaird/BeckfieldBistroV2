@@ -28,14 +28,15 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // A new version downloads in the background and waits. It takes over as the
+      // app next opens (src/lib/appUpdate.ts), never while it is in use (ADR 0029).
+      registerType: 'prompt',
       devOptions: { enabled: true },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallback: '/index.html',
         // /r/ pages come from the server, with the recipe's preview tags (ADR 0028).
         navigateFallbackDenylist: [/^\/api\//, /^\/r\//, /^\/preview\.html/],
-        skipWaiting: true,
         clientsClaim: true,
       },
       manifest: {

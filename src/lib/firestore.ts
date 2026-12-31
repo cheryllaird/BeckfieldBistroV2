@@ -52,8 +52,8 @@ let _recoveryTriggered = false;
  *
  * Guarded to fire at most once per page life and once per 5 minutes per tab,
  * so a crash the reload doesn't cure can never cause a reload loop. A crash
- * while the page is already unloading (e.g. the service worker's reload after
- * a deploy) is ignored: the page is going away, and counting it would use up
+ * while the page is already unloading (e.g. an update applied from
+ * another window) is ignored: the page is going away, and counting it would use up
  * the 5-minute allowance the next page may need (ADR 0027).
  *
  * Returns true when this call scheduled the reload.

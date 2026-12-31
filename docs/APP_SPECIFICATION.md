@@ -585,7 +585,7 @@ appears on another without manual refresh. The functional guarantees:
   library as after any save; if its photos don't fit on the device, its text is kept
   without them. Only if it can't be kept at all does the form ask the user to restart
   the app and try again (ADR 0027). A crash while the page is already closing or
-  reloading (as when the app updates itself) is ignored.
+  reloading is ignored.
 - **Only** AI extraction (URL/photo), sharing, and managing bistro membership
   (inviting, joining, removing, leaving) require a connection; those are clearly
   gated when offline, while manual recipe entry stays available.
@@ -594,8 +594,9 @@ appears on another without manual refresh. The functional guarantees:
 - On relaunch the app renders immediately from local data while it re-validates the
   session in the background, and returns to sign-in only if the session is truly
   invalid.
-- The app is installable to the home screen and runs standalone, updating itself in
-  the background.
+- The app is installable to the home screen and runs standalone. Updates download in
+  the background and apply the next time the app is opened or reloaded, so an update
+  doesn't interrupt what the user is doing (ADR 0029).
 - **Errors reach the owner:** unexpected errors on the device (a crash while drawing a
   page, uncaught errors, failed saves, failed background tasks) are sent to
   `POST /api/log-client-error` as a short message and stack, with no recipe content,
