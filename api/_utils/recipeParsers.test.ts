@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildIngredientSections,
   flattenInstructions,
+  jsonLdIngredientLines,
+  jsonLdText,
   looksLikeSectionHeader,
   parseIngredientLine,
   parseIsoDuration,
@@ -145,6 +147,42 @@ describe('flattenInstructions', () => {
   it('returns nothing for missing instructions', () => {
     expect(flattenInstructions(undefined)).toEqual([]);
     expect(flattenInstructions(null)).toEqual([]);
+  });
+});
+
+describe('JSON-LD fields of an unexpected type', () => {
+  it.each([
+    [' Soup ', 'Soup'],
+    [30, '30'],
+    [[null, 'PT30M', 'PT1H'], 'PT30M'],
+    [[], ''],
+    [{ toString: 1 }, ''],
+    [null, ''],
+    [undefined, ''],
+  ])('reads %j as text', (value, expected) => {
+    expect(jsonLdText(value)).toBe(expected);
+  });
+
+  it.each([
+    [['1 onion', ' salt '], ['1 onion', ' salt ']],
+    ['1 onion\n2 tbsp oil', ['1 onion', '2 tbsp oil']],
+    [[{ name: '1 onion' }, null, 1, '2 tbsp oil'], ['1 onion', '2 tbsp oil']],
+    [
+      [{ name: 'flour', amount: '200g' }, { name: 'oil', quantity: 2, unit: 'tbsp' }, { text: '1 egg', name: 'egg' }],
+      ['200g flour', '2 tbsp oil', '1 egg'],
+    ],
+    [{}, []],
+    [undefined, []],
+  ])('reads ingredients from %j', (value, expected) => {
+    expect(jsonLdIngredientLines(value)).toEqual(expected);
+  });
+
+  it('reads step text given as a list, and skips text it cannot read', () => {
+    expect(flattenInstructions([{ text: ['Chop.', 'Fry.'] }, { text: { toString: 1 } }, { text: 'Eat.' }])).toEqual([
+      'Chop.',
+      'Fry.',
+      'Eat.',
+    ]);
   });
 });
 

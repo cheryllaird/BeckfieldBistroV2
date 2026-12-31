@@ -618,6 +618,25 @@ describe('extract-recipe URL path', () => {
     expect(res.json.mock.calls[0][0].coverImage).toBe(expected);
   });
 
+  it('JSON-LD with fields of an unexpected type still imports', async () => {
+    const odd = { toString: 1 };
+    safeFetchText.mockResolvedValue(
+      ldPage({ name: odd, recipeIngredient: '1 onion', recipeInstructions: ['Boil'], recipeYield: [odd, 6], prepTime: 30, totalTime: ['PT45M'] }),
+    );
+    const res = await callUrl();
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0]).toMatchObject({
+      extractionMethod: 'url+structured',
+      title: 'Recipe',
+      servings: 6,
+      prepTime: '',
+      totalTime: '45 mins',
+      ingredients: [{ originalText: '1 onion' }],
+      steps: ['Boil'],
+    });
+  });
+
   it('JSON-LD with a method returns url+structured without calling Gemini', async () => {
     safeFetchText.mockResolvedValue(ldPage(LD_RECIPE));
     const res = await callUrl();

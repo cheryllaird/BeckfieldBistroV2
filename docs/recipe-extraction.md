@@ -363,6 +363,8 @@ JSON‑LD path.
 JSON‑LD helpers live in `api/extract-recipe.ts`: `findJsonLdRecipe(html)` (scans
 `application/ld+json`, handles `@graph` and array `@type`) and `jsonLdToRecipe(ld,
 source, html)` (→ response shape, or `null` if it has neither ingredients nor steps).
+Sites don't always follow schema.org's types, so fields are read as `unknown` through
+`jsonLdText` and `jsonLdIngredientLines`; an unreadable one is left blank.
 
 ---
 
