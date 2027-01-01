@@ -334,7 +334,7 @@ describe('shopping list', () => {
 
   it('adds an item with fresh clocks and a full patch', () => {
     signedIn();
-    useStore.getState().addShoppingItem(makeShoppingItem({ id: 'eggs', name: 'eggs' }));
+    useStore.getState().setShoppingItems([makeShoppingItem({ id: 'eggs', name: 'eggs' })]);
 
     expect(useStore.getState().shoppingItems[0]).toMatchObject({ id: 'eggs', order: 0, updatedAt: NOW });
     expect(firestore.patchShoppingItems).toHaveBeenCalledWith('user-1', [
@@ -447,7 +447,7 @@ describe('shopping list', () => {
   });
 
   it('keeps the list locally when signed out', () => {
-    useStore.getState().addShoppingItem(makeShoppingItem({ id: 'eggs' }));
+    useStore.getState().setShoppingItems([makeShoppingItem({ id: 'eggs' })]);
 
     expect(useStore.getState().shoppingItems).toHaveLength(1);
     expect(firestore.patchShoppingItems).not.toHaveBeenCalled();
