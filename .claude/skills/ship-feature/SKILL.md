@@ -23,6 +23,9 @@ deploy or push to `main`.
   boundary, cross-cutting pattern)? Write an ADR first with the `write-adr` skill.
 - Touching `firestore.rules`, `api/`, auth, crypto or `safeFetch`? Mark it in the plan and the PR,
   and run the `security-reviewer` subagent before opening the PR.
+  **Running as a subagent yourself** (no tool to spawn one)? Don't do the review by hand in its
+  place. Open the PR, write "security-reviewer not run: left to the calling session" in its
+  security section, and say the same in your final report, so the caller runs it.
 
 ## 3. Build
 - Branch: `claude/<short-kebab-name>` (or the branch you were given).
