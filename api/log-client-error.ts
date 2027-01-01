@@ -11,7 +11,8 @@ import {
 } from './_utils/clientErrorRules.js';
 
 // POST /api/log-client-error — an error from the app on a user's device
-// (ADR 0025). Body: { message, context, stack?, tag? } (clientErrorRules.ts).
+// (ADR 0025). Body: { message, context, stack?, tag?, pageUnloading? }
+// (clientErrorRules.ts).
 // Writes one scrubbed JSON line to the Vercel runtime log and stores nothing.
 // Answers 204 whether the report was logged or dropped by the rate limit.
 
@@ -44,6 +45,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     source: 'client',
     context: report.context,
     tag: report.tag,
+    pageUnloading: report.pageUnloading,
     error: report.message,
     stack: report.stack,
   });

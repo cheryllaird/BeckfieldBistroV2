@@ -5,6 +5,7 @@ import { authedFetch, NetworkError } from './apiClient';
 // can see in the Vercel logs what broke on a user's phone. A report holds only
 // the error's message (500 characters), its stack (2 KB), a fixed context
 // label from our code and an optional tag: never recipe text, props or state.
+// An SDK crash also says whether the page was unloading at the time.
 // The server scrubs it again before logging.
 //
 // Best-effort and never queued: development and test builds, a signed-out
@@ -25,10 +26,24 @@ let sent = 0;
 // it doesn't use up the page's budget and hide what fails next (ADR 0027).
 let crashReported = false;
 
-/** For tests: reset the per-session cap. */
+// True once this page has started to unload (a reload, a deploy's update, or
+// leaving the app), so a crash report says whether it came from the page going
+// away or the one just loaded. A page restored from the back/forward cache, or
+// still here after a cancelled `beforeunload`, is live again: `pageshow` clears
+// it for the first; the second stays marked, which is rare enough to accept.
+let pageUnloading = false;
+if (typeof window !== 'undefined') {
+  const markUnloading = () => { pageUnloading = true; };
+  window.addEventListener('pagehide', markUnloading);
+  window.addEventListener('beforeunload', markUnloading);
+  window.addEventListener('pageshow', () => { pageUnloading = false; });
+}
+
+/** For tests: reset the per-session cap and the unloading flag. */
 export function resetErrorReporting(): void {
   sent = 0;
   crashReported = false;
+  pageUnloading = false;
 }
 
 // Failures of the connection rather than the app: nothing to fix, and they
@@ -74,7 +89,14 @@ export async function reportError(err: unknown, context: string, tag?: string): 
     }
     const message = rawMessage.slice(0, MAX_MESSAGE);
     let stack = rawStack?.slice(0, MAX_STACK);
-    const body = () => JSON.stringify({ message, context, ...(stack && { stack }), ...((tag ?? crashTag) && { tag: tag ?? crashTag }) });
+    const finalTag = tag ?? crashTag;
+    const body = () => JSON.stringify({
+      message,
+      context,
+      ...(stack && { stack }),
+      ...(finalTag && { tag: finalTag }),
+      ...(finalTag === SDK_CRASH_TAG && { pageUnloading }),
+    });
     // Multi-byte text can push a report past the server's 4 KB limit; trim the stack.
     while (stack && byteLength(body()) > MAX_BODY_BYTES) stack = stack.slice(0, Math.floor(stack.length * 0.75));
 

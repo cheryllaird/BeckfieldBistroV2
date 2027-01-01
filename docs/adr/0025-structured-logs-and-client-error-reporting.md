@@ -28,8 +28,8 @@ Sentry and any Firestore storage for errors. Vercel already keeps function logs,
   and on every string field. Errors are logged as name and message, never stack or properties.
   Model output is logged as its length and a parse-error shape, never the text.
 - **Endpoint contract:** `POST /api/log-client-error`, authenticated with `getUser` (401). Body
-  `{ message, context, stack?, tag? }` and no other keys (400); `message` ≤ 500 characters,
-  `stack` ≤ 2048, `context` and `tag` short labels. Over 4 KB by `Content-Length` or JSON size,
+  `{ message, context, stack?, tag?, pageUnloading? }` and no other keys (400); `message` ≤ 500
+  characters, `stack` ≤ 2048, `context` and `tag` short labels, `pageUnloading` a boolean (#306). Over 4 KB by `Content-Length` or JSON size,
   or no `Content-Length` at all, is 413. Each report becomes one `level: error` line with `source: client`. A best-effort in-memory
   limit (20 reports per user per 10 minutes per function instance) drops the rest; both answer
   204. Nothing is stored.
@@ -39,7 +39,8 @@ Sentry and any Firestore storage for errors. Vercel already keeps function logs,
   Callers: the top-level `ErrorBoundary` (`src/components/ErrorBoundary.tsx`, with a reload
   screen), the window `error` and `unhandledrejection` handlers in `src/lib/connectivity.ts`,
   `logFirestoreError` in `src/lib/firestore.ts`, and the store's background tasks. Firestore SDK
-  crashes the app recovers from are still reported, tagged `firestore-sdk-crash`.
+  crashes the app recovers from are still reported, tagged `firestore-sdk-crash` and carrying
+  `pageUnloading`: true when the page was already going away (`pagehide` or `beforeunload`).
 
 ## Consequences
 
