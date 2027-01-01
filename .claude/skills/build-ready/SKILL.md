@@ -46,7 +46,8 @@ Follow the `ship-feature` skill, with the issue as the request:
   then, once it returns and before anything else on that issue, run `security-reviewer` yourself
   if the PR touches `api/`, `firestore.rules`, auth, crypto, `safeFetch` or sharing/invites (check
   the PR's file list, not the subagent's word). Point it at the PR's branch: it reviews
-  `git diff origin/main...HEAD`, so it needs that branch checked out. Fix confirmed findings on
+  `git diff origin/main...HEAD`, so it needs that branch checked out (if the
+  build used its own worktree, point it there). Fix confirmed findings on
   the branch, re-run the checks and the review, then record the result under the PR's
   "Security-sensitive paths touched" section: that it ran, what it found and what was fixed. If it
   couldn't run, say that there instead.
