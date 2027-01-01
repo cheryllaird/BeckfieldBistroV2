@@ -21,10 +21,12 @@ import {
   type FetchFailure,
 } from './_utils/fetchErrors.js';
 import {
+  countOcrPages,
   createTimer,
   durationBucket,
   formatTimingLine,
   type GeminiCallInfo,
+  type OcrPageTiming,
   type Timer,
 } from './_utils/extractionTiming.js';
 import { parsePhotoInput, type PhotoPage } from './_utils/photoInput.js';
@@ -399,10 +401,13 @@ function coerceIngredientSections(data: Record<string, unknown>) {
 //
 // `timing` adds aggregate duration buckets (`durations.<method>.<bucket>`, from
 // the request start to just before this write) and, for photo requests where
-// OCR ran, an `ocrCold` or `ocrWarm` count. Counters only: no ids or content.
+// OCR ran, an `ocrCold` or `ocrWarm` count and a count of pages per duration
+// bucket (`ocrPageTimes.<cold|warm|cutOff>.<bucket>`). Counters only: no ids or
+// content.
 interface RecordTiming {
   durationMs: number;
   ocrCold?: boolean;
+  ocrPages?: OcrPageTiming[];
 }
 
 async function recordExtractionMethod(
@@ -427,13 +432,23 @@ async function recordExtractionMethod(
       : {};
     const ocrWorker =
       timing?.ocrCold === undefined ? {} : timing.ocrCold ? { ocrCold: inc } : { ocrWarm: inc };
+    const ocrPageTimes = timing?.ocrPages?.length
+      ? {
+          ocrPageTimes: Object.fromEntries(
+            Object.entries(countOcrPages(timing.ocrPages)).map(([state, buckets]) => [
+              state,
+              Object.fromEntries(Object.entries(buckets).map(([bucket, n]) => [bucket, FieldValue.increment(n)])),
+            ]),
+          ),
+        }
+      : {};
     await Promise.all([
       db.collection('analytics').doc('extractionStats').set(
-        { counts: { [method]: inc }, ...reasons, ...durations, ...ocrWorker, total: inc, updatedAt: FieldValue.serverTimestamp() },
+        { counts: { [method]: inc }, ...reasons, ...durations, ...ocrWorker, ...ocrPageTimes, total: inc, updatedAt: FieldValue.serverTimestamp() },
         { merge: true },
       ),
       db.collection('analytics').doc(`extractionStats-${day}`).set(
-        { counts: { [method]: inc }, ...reasons, ...durations, ...ocrWorker, total: inc, date: day },
+        { counts: { [method]: inc }, ...reasons, ...durations, ...ocrWorker, ...ocrPageTimes, total: inc, date: day },
         { merge: true },
       ),
     ]);
@@ -544,6 +559,7 @@ async function ocrPages(pages: PhotoPage[], timer: Timer, remainingMs: () => num
     if (i > 0 && remainingMs() < OCR_LATER_PAGE_MIN_MS) return { kind: 'out-of-time' };
     try {
       const giveUp = new AbortController();
+      const startedAt = timer.elapsed();
       const page = timer.stage('ocrPreprocess', () => preprocessForOcr(Buffer.from(pages[i].base64, 'base64')))
         .then((prepared) => timer.stage('ocr', () => getOcrEngine().recognize(prepared, giveUp.signal)));
       const ocr = await withinTime(page, remainingMs());
@@ -553,9 +569,11 @@ async function ocrPages(pages: PhotoPage[], timer: Timer, remainingMs: () => num
         // instance don't queue behind it.
         page.catch(() => undefined);
         giveUp.abort();
+        timer.ocrPage('cutOff', timer.elapsed() - startedAt);
         return { kind: 'out-of-time' };
       }
       if (i === 0 && ocr.coldWorker !== undefined) timer.ocrCold(ocr.coldWorker);
+      timer.ocrPage(ocr.coldWorker ? 'cold' : 'warm', timer.elapsed() - startedAt);
       results.push(ocr);
     } catch (err) {
       log.error('OCR failed', err, { page: i + 1 });
@@ -650,8 +668,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const kind = hasImage ? 'photo' : 'url';
   const finish = async (method: string, reasons: string[] = []) => {
     const durationMs = timer.elapsed();
-    const ocrCold = kind === 'photo' ? timer.snapshot(kind, method).ocrCold : undefined;
-    await timer.stage('analytics', () => recordExtractionMethod(method, log, reasons, { durationMs, ocrCold }));
+    const { ocrCold, ocrPages } = timer.snapshot(kind, method);
+    await timer.stage('analytics', () => recordExtractionMethod(method, log, reasons, { durationMs, ocrCold, ocrPages }));
     log.info(formatTimingLine(timer.snapshot(kind, method)));
   };
 

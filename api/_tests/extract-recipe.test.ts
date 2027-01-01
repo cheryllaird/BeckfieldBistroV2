@@ -412,6 +412,27 @@ describe('extract-recipe multi-page photos (#277)', () => {
     expect(res.json.mock.calls[0][0]).toMatchObject({ extractionMethod: 'ocr+gemini' });
   });
 
+  it('records how long each page took to OCR, cold and warm, in both analytics docs (#307)', async () => {
+    generateContent.mockRejectedValue(new Error('Candidate was blocked due to RECITATION'));
+    recognize.mockImplementation(async (buf: Buffer) => {
+      const n = Number(buf.toString().replace('page', ''));
+      clock += n === 1 ? 7_000 : 2_500;
+      return { text: pageText(n), rawText: pageText(n), confidence: 90, columnsReflowed: false, coldWorker: n === 1 };
+    });
+    await callBody({ images: PAGES });
+
+    const expected = { cold: { '6to10s': { inc: 1 } }, warm: { '2to4s': { inc: 2 } } };
+    expect(setDoc).toHaveBeenCalledTimes(2);
+    for (const [, doc] of setDoc.mock.calls) expect(doc.ocrPageTimes).toEqual(expected);
+    expect(timingLines(vi.mocked(console.log))[0]).toContain('ocrPages=cold:7000ms,warm:2500ms,warm:2500ms');
+  });
+
+  it('records no OCR page times when vision succeeds', async () => {
+    generateContent.mockResolvedValue(geminiText(RECIPE_JSON));
+    await callBody({ images: PAGES });
+    expect(setDoc.mock.calls[0][1]).not.toHaveProperty('ocrPageTimes');
+  });
+
   it('runs out of time between pages: a clear "too many pages" error, never a partial recipe', async () => {
     generateContent.mockImplementation(async () => { clock += 5_000; throw new Error('Candidate was blocked due to RECITATION'); });
     recognize.mockImplementation(async (buf: Buffer) => {
@@ -452,7 +473,7 @@ describe('extract-recipe multi-page photos (#277)', () => {
       generateContent.mockImplementation(async () => { clock += 5_000; throw new Error('Candidate was blocked due to RECITATION'); });
       recognize
         .mockImplementationOnce(async () => { clock += 5_000; return { text: pageText(1), rawText: pageText(1), confidence: 90, columnsReflowed: false }; })
-        .mockImplementationOnce(() => new Promise(() => undefined)); // page 2 never finishes
+        .mockImplementationOnce(() => { clock += 7_000; return new Promise(() => undefined); }); // page 2 never finishes
       const pending = callBody({ images: PAGES });
 
       await vi.advanceTimersByTimeAsync(REQUEST_BUDGET_MS - 10_000 - 1);
@@ -467,6 +488,8 @@ describe('extract-recipe multi-page photos (#277)', () => {
       expect(res.json).toHaveBeenCalledWith({ error: TOO_MANY_PAGES_MESSAGE });
       const [, lifetime] = setDoc.mock.calls[0];
       expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 }, 'ocr-too-many-pages': { inc: 1 } });
+      // A page given up on is counted apart, so the slowest pages aren't missing from the data
+      expect(lifetime.ocrPageTimes).toEqual({ warm: { '4to6s': { inc: 1 } }, cutOff: { '6to10s': { inc: 1 } } });
     } finally {
       vi.useRealTimers();
     }

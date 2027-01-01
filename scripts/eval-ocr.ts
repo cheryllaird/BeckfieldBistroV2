@@ -12,6 +12,9 @@
 // and preprocessing are unchanged, so reflow/parser tuning skips Tesseract.
 // See scripts/ocr-eval/cache.ts.
 //
+// Each photo's line says how long OCR took and whether the worker was cold; a
+// median/p90 summary follows. Cached photos aren't timed.
+//
 // A corpus holds <id>.jpg, <id>.truth.json and manifest.csv; see
 // scripts/ocr-eval/corpus.ts and docs/recipe-extraction.md §11.
 
@@ -25,6 +28,7 @@ import { cacheKey, fromCached, isSafeCachePath, lookup, parseCache, store } from
 import { editedGroup, parseManifest, type TruthFile } from './ocr-eval/corpus.js';
 import { buildReportJson, renderHtml, renderMarkdown, type PhotoResult } from './ocr-eval/report.js';
 import { cer, scoreParsed, scoreText } from './ocr-eval/score.js';
+import { formatPageTiming, summariseTimings, type PageTiming } from './ocr-eval/timing.js';
 
 const { values } = parseArgs({
   options: {
@@ -92,6 +96,7 @@ for (const [i, row] of rows.entries()) {
 
   let ocr: OcrResult = { text: '', rawText: '', confidence: 0, columnsReflowed: false };
   let error: string | undefined;
+  let timing: PageTiming | undefined;
   const key = cacheKey(image, variant);
   const hit = cachePath ? lookup(cache, row.id, key) : undefined;
   if (hit) {
@@ -99,7 +104,9 @@ for (const [i, row] of rows.entries()) {
     cacheHits++;
   } else {
     try {
+      const startedAt = performance.now();
       ocr = await engine.recognize(await preprocessForOcr(image, variant));
+      timing = { ms: Math.round(performance.now() - startedAt), cold: ocr.coldWorker === true };
       // Failed reads are never cached, so the next run tries Tesseract again
       if (cachePath && ocr.lines && ocr.flatText !== undefined) {
         store(cache, row.id, key, {
@@ -141,6 +148,7 @@ for (const [i, row] of rows.entries()) {
     parsed,
     rawText: ocr.rawText,
     text: ocr.text,
+    ...(timing && { timing }),
     ...(error && { error }),
     thumbnail,
   };
@@ -149,9 +157,13 @@ for (const [i, row] of rows.entries()) {
   const stepCer = cer(p);
   console.log(
     `[${i + 1}/${rows.length}] ${row.id}${hit ? ' (cached)' : ''}: gate ${gate.ok ? 'pass' : `fail (${gate.reason})`}, ` +
-      `ingredients ${p.ingredientsMatched}/${p.ingredientsTruth}, step CER ${stepCer === null ? '—' : stepCer.toFixed(2)}, edits ${p.edits}`,
+      `ingredients ${p.ingredientsMatched}/${p.ingredientsTruth}, step CER ${stepCer === null ? '—' : stepCer.toFixed(2)}, edits ${p.edits}` +
+      (timing ? `, OCR ${formatPageTiming(timing)}` : ''),
   );
 }
+
+console.log('');
+for (const line of summariseTimings(photos.flatMap((p) => p.timing ?? []))) console.log(line);
 
 if (cachePath) {
   mkdirSync(path.dirname(cachePath), { recursive: true });
