@@ -587,7 +587,7 @@ arrive promptly (ADR 0030). The functional guarantees:
   library as after any save; if its photos don't fit on the device, its text is kept
   without them. Only if it can't be kept at all does the form ask the user to restart
   the app and try again (ADR 0027). A crash while the page is already closing or
-  reloading is ignored.
+  reloading doesn't trigger that restart; it is only reported to the owner (below).
 - **Only** AI extraction (URL/photo), sharing, and managing bistro membership
   (inviting, joining, removing, leaving) require a connection; those are clearly
   gated when offline, while manual recipe entry stays available.
@@ -606,7 +606,7 @@ arrive promptly (ADR 0030). The functional guarantees:
   drawing a page shows a "Something went wrong" screen with a Reload button instead of
   a blank page. Reports are best-effort: none are sent offline or signed out, network
   failures aren't reported, at most 10 go per launch (only one of them a sync-engine
-  crash), and nothing is queued (ADR 0025, 0027).
+  crash, which says whether the page was closing at the time), and nothing is queued (ADR 0025, 0027).
 
 ---
 
