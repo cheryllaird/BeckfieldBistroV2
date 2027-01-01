@@ -115,7 +115,7 @@ describe('extract-recipe photo path', () => {
     expect(res.json.mock.calls[0][0].extractionMethod).toBe('ocr+local');
     const lines = timingLines(log);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/method=ocr\+local .* ocr=\d+ms ocrWorker=cold local=\d+ms/);
+    expect(lines[0]).toMatch(/method=ocr\+local .* ocr=\d+ms ocrWorker=cold ocrPages=cold:\d+ms local=\d+ms/);
     const [, lifetime] = setDoc.mock.calls[0];
     expect(lifetime.ocrCold).toEqual({ inc: 1 });
     expect(lifetime.fallbackReasons).toEqual({ 'vision-recitation': { inc: 1 } });
