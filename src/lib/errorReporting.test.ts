@@ -13,6 +13,7 @@ vi.mock('./apiClient', async (importOriginal) => ({
 
 import { NetworkError } from './apiClient';
 import { MAX_REPORTS_PER_SESSION, reportError, resetErrorReporting, SDK_CRASH_TAG } from './errorReporting';
+import { setPageUnloading } from './pageLifecycle';
 
 const user = { uid: 'u1' };
 const sentBody = (i = 0) => JSON.parse(authedFetch.mock.calls[i][2].body as string);
@@ -21,6 +22,7 @@ beforeEach(() => {
   vi.stubEnv('PROD', true);
   authState.currentUser = user;
   resetErrorReporting();
+  setPageUnloading(false);
   authedFetch.mockReset().mockResolvedValue(new Response(null, { status: 204 }));
 });
 
@@ -62,32 +64,17 @@ describe('reportError', () => {
     expect(sentBody().tag).toBe(SDK_CRASH_TAG);
   });
 
-  describe('pageUnloading on an SDK crash', () => {
-    const crash = () => new Error('FIRESTORE (12.19.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: ca9)');
+  // connectivity.test.tsx covers the flag flipping on pagehide and beforeunload.
+  it.each([true, false])('says whether the page was unloading when the SDK crashed: %s', async (unloading) => {
+    setPageUnloading(unloading);
+    await reportError(new Error('FIRESTORE (12.19.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: ca9)'), 'window.error');
+    expect(sentBody()).toMatchObject({ tag: SDK_CRASH_TAG, pageUnloading: unloading });
+  });
 
-    it('is false while the page is live', async () => {
-      await reportError(crash(), 'window.error');
-      expect(sentBody()).toMatchObject({ tag: SDK_CRASH_TAG, pageUnloading: false });
-    });
-
-    it.each(['pagehide', 'beforeunload'])('is true once %s has fired', async (event) => {
-      window.dispatchEvent(new Event(event));
-      await reportError(crash(), 'window.error');
-      expect(sentBody()).toMatchObject({ tag: SDK_CRASH_TAG, pageUnloading: true });
-    });
-
-    it('is false again when the page is restored from the back/forward cache', async () => {
-      window.dispatchEvent(new Event('pagehide'));
-      window.dispatchEvent(new Event('pageshow'));
-      await reportError(crash(), 'window.error');
-      expect(sentBody().pageUnloading).toBe(false);
-    });
-
-    it('is left out of every other report', async () => {
-      window.dispatchEvent(new Event('pagehide'));
-      await reportError(new Error('save failed'), 'newRecipe.save');
-      expect(sentBody()).not.toHaveProperty('pageUnloading');
-    });
+  it('leaves pageUnloading out of every other report', async () => {
+    setPageUnloading(true);
+    await reportError(new Error('save failed'), 'newRecipe.save');
+    expect(sentBody()).not.toHaveProperty('pageUnloading');
   });
 
   it('reports an SDK crash once per page, leaving the budget for what fails next (ADR 0027)', async () => {

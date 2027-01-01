@@ -83,8 +83,9 @@ export function startConnectivityManager(): () => void {
   // swiped away.
   window.addEventListener('pagehide', onLeaving);
   // Once the page starts going away, an SDK crash from its streams being torn
-  // down is not a crash to recover from or report (ADR 0027); a page restored
-  // from the back/forward cache is alive again.
+  // down is not a crash to recover from (ADR 0027), and its report says the page
+  // was unloading (#306); a page restored from the back/forward cache is alive
+  // again.
   window.addEventListener('beforeunload', markUnloading);
   window.addEventListener('pagehide', markUnloading);
   window.addEventListener('pageshow', markAlive);
