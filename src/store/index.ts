@@ -161,7 +161,6 @@ interface Store extends AppState {
   // Shopping list actions
   setShoppingItems: (items: ShoppingItem[]) => void;
   toggleShoppingItem: (id: string) => void;
-  addShoppingItem: (item: ShoppingItem) => void;
   removeShoppingItem: (id: string) => void;
   moveShoppingItem: (id: string, to: ShoppingListType) => void;
   reorderShoppingItems: (items: ShoppingItem[]) => void;
@@ -805,9 +804,6 @@ export const useStore = create<Store>()(
         const scope = scopeOf(s);
         if (scope) patchShoppingItems(scope, [{ id, checked: updated.checked, checkedAt: clock }]);
       },
-
-      addShoppingItem: (item) =>
-        applyShoppingListUpdate([...get().shoppingItems, item], set, get),
 
       removeShoppingItem: (id) =>
         applyShoppingListUpdate(
