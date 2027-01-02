@@ -258,6 +258,8 @@ The planner answers "what are we eating, and when?"
 
 - **Three entry types per day:** a **saved recipe**, a **custom** free-text meal
   (not in the library), or a **dining-out** note with an optional location.
+  When searching the library from a day, the typed text can be added as a custom meal even if
+  some recipes match, unless a recipe already has exactly that title.
 - **Meal times:** each entry can be tagged breakfast / lunch / starter / dinner / side / snack (or
   untimed), and entries on a day are ordered by meal time. Untimed entries show and sort as dinner,
   so sides come after them.

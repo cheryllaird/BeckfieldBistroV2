@@ -45,10 +45,14 @@ export function PlanMealModal({ date, onClose }: Props) {
   const [query, setQuery] = useState('');
   const [location, setLocation] = useState('');
 
+  const customTitle = query.trim();
+  const search = customTitle.toLowerCase();
   const filtered = recipes.filter((r) =>
-    r.title.toLowerCase().includes(query.toLowerCase()) ||
-    r.source.toLowerCase().includes(query.toLowerCase())
+    r.title.toLowerCase().includes(search) ||
+    r.source.toLowerCase().includes(search)
   );
+  // Partial matches don't mean the meal is in the library; only the same title does.
+  const canAddCustom = customTitle !== '' && !recipes.some((r) => r.title.trim().toLowerCase() === search);
 
   const addRecipeMeal = (recipeId: string, servings: number) => {
     addMealEntry({ id: generateId(), date, type: 'recipe', recipeId, servings, addedFrom: 'plan' });
@@ -56,7 +60,7 @@ export function PlanMealModal({ date, onClose }: Props) {
   };
 
   const addCustomMeal = (title: string) => {
-    addMealEntry({ id: generateId(), date, type: 'custom', customTitle: title.trim(), servings: 1, addedFrom: 'plan' });
+    addMealEntry({ id: generateId(), date, type: 'custom', customTitle: title, servings: 1, addedFrom: 'plan' });
     onClose();
   };
 
@@ -118,21 +122,21 @@ export function PlanMealModal({ date, onClose }: Props) {
                 onChange={(e) => setQuery(e.target.value)}
                 icon={<Search size={14} />}
               />
-              {filtered.length === 0 && query.trim() && (
+              {canAddCustom && (
                 <button
-                  onClick={() => addCustomMeal(query)}
+                  onClick={() => addCustomMeal(customTitle)}
                   className="flex items-center gap-3 p-3 rounded-xl border border-dashed border-slate-200 hover:bg-slate-50 transition-colors text-left w-full"
                 >
                   <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 text-slate-400">
                     <UtensilsCrossed size={18} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-800 truncate">"{query}"</p>
+                    <p className="text-sm font-medium text-slate-800 truncate">"{customTitle}"</p>
                     <p className="text-xs text-slate-400">Add as custom meal</p>
                   </div>
                 </button>
               )}
-              {filtered.length === 0 && !query.trim() && (
+              {filtered.length === 0 && !customTitle && (
                 <p className="text-xs text-slate-400 text-center py-4">No recipes in library</p>
               )}
               {filtered.map((r) => (
