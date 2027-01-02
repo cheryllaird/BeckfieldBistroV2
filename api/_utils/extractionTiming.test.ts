@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTimer, durationBucket, formatTimingLine } from './extractionTiming';
+import { countOcrPages, createTimer, durationBucket, formatTimingLine, ocrPageBucket } from './extractionTiming';
 
 describe('durationBucket', () => {
   it('uses the boundaries from the issue', () => {
@@ -11,6 +11,25 @@ describe('durationBucket', () => {
     expect(durationBucket(20_000)).toBe('20to40s');
     expect(durationBucket(39_999)).toBe('20to40s');
     expect(durationBucket(40_000)).toBe('40sPlus');
+  });
+});
+
+describe('ocrPageBucket', () => {
+  it('has edges on the 6, 10 and 15 s budget constants', () => {
+    expect([0, 1999, 2000, 3999, 4000, 5999, 6000, 9999, 10_000, 14_999, 15_000].map(ocrPageBucket)).toEqual([
+      'lt2s', 'lt2s', '2to4s', '2to4s', '4to6s', '4to6s', '6to10s', '6to10s', '10to15s', '10to15s', '15sPlus',
+    ]);
+  });
+});
+
+describe('countOcrPages', () => {
+  it('counts pages per worker state and bucket', () => {
+    expect(countOcrPages([
+      { state: 'cold', ms: 5000 },
+      { state: 'warm', ms: 2100 },
+      { state: 'warm', ms: 3900 },
+      { state: 'cutOff', ms: 12_000 },
+    ])).toEqual({ cold: { '4to6s': 1 }, warm: { '2to4s': 2 }, cutOff: { '10to15s': 1 } });
   });
 });
 
@@ -30,6 +49,21 @@ describe('createTimer', () => {
 });
 
 describe('formatTimingLine', () => {
+  it('lists each page’s OCR time and worker state', () => {
+    const line = formatTimingLine({
+      kind: 'photo',
+      method: 'ocr+local',
+      totalMs: 9000,
+      stagesMs: { ocr: 7100 },
+      gemini: {},
+      ocrCold: true,
+      ocrPages: [{ state: 'cold', ms: 5012.4 }, { state: 'warm', ms: 2100 }],
+    });
+    expect(line).toBe(
+      'extract-recipe: timing kind=photo method=ocr+local total=9000ms ocr=7100ms ocrWorker=cold ocrPages=cold:5012ms,warm:2100ms',
+    );
+  });
+
   it('lists the stages that ran, the model, attempts and the OCR worker flag', () => {
     const line = formatTimingLine({
       kind: 'photo',

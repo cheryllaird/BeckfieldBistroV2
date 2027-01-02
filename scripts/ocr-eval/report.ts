@@ -2,6 +2,7 @@
 // report.html. Pure string building: the runner (scripts/eval-ocr.ts) does I/O.
 
 import type { EditedGroup } from './corpus';
+import type { PageTiming } from './timing';
 import { aggregate, cer, flattenIngredients, type Metrics, type RecipeLike, type StageScore } from './score';
 
 const STAGES = ['raw', 'reflow', 'parser'] as const;
@@ -30,6 +31,8 @@ export interface PhotoResult {
   parsed: RecipeLike;
   rawText: string;
   text: string;
+  /** How long OCR took; unset for a cached photo or when OCR threw. */
+  timing?: PageTiming;
   /** Set when OCR threw for this photo; it is then scored as empty text. */
   error?: string;
   /** Small JPEG data URI for the HTML page only; never written to JSON. */

@@ -441,7 +441,8 @@ Counters before this was added have no `fallbackReasons`.
 `api/extract-recipe.ts`, which does both of the following:
 - logs exactly one line, `extract-recipe: timing kind=photo|url method=<method> total=<ms>`
   followed by the stages that ran (`auth`, `profile`, `vision`, `ocrPreprocess`, `ocr`,
-  `ocrGemini`, `local`, `analytics`), `ocrWorker=cold|warm` after `ocr`, and
+  `ocrGemini`, `local`, `analytics`), `ocrWorker=cold|warm` and each page's OCR time
+  (`ocrPages=cold:5012ms,warm:2100ms`) after `ocr`, and
   `<vision|ocrGemini>Model` / `Attempts`. The line is built from an allow-list in
   `api/_utils/extractionTiming.ts`: no uid, key, image, OCR text or model output.
 - adds the total (measured up to the analytics write) to `durations.<method>.<bucket>` in both
@@ -449,6 +450,22 @@ Counters before this was added have no `fallbackReasons`.
   OCR ran also add to `ocrCold` or `ocrWarm`. Percentiles read from the daily docs are approximate
   (bucket-sized), which is enough to choose between speed-ups. Vercel runtime logs expire after
   1 hour here, so the buckets are the baseline that lasts.
+- adds each page OCR ran on to `ocrPageTimes.<cold|warm|cutOff>.<bucket>` in both docs, buckets
+  `lt2s`, `2to4s`, `4to6s`, `6to10s`, `10to15s`, `15sPlus`. A page's time covers preprocessing,
+  any wait for the worker and the read. `cutOff` is a page abandoned when the budget ran out: it
+  would have taken at least that long. Pages whose OCR crashed aren't counted.
+
+**Tuning the OCR time budget.** `OCR_RESERVE_MS` (15 s), `OCR_START_MIN_MS` (10 s) and
+`OCR_LATER_PAGE_MIN_MS` (6 s) in `api/extract-recipe.ts` are guesses at how long a page takes.
+Check them against:
+- **Production:** `ocrPageTimes` in `analytics/extractionStats` (lifetime) or the daily docs, in
+  the Firebase console. The bucket edges match the constants: cold pages in `10to15s` or above
+  argue for a larger `OCR_START_MIN_MS` or `OCR_RESERVE_MS`, warm pages in `6to10s` or above for a
+  larger `OCR_LATER_PAGE_MIN_MS`, and any `cutOff` count means pages were lost to the budget. Exact
+  times are in the `ocrPages=` part of the timing line while the logs last.
+- **Locally:** `npm run eval:ocr` prints each photo's time and a cold/warm median and p90 (§11.1).
+  Only the first photo of a run is cold, and your machine isn't Vercel's, so use it to compare
+  changes rather than to set the constants.
 
 The client prints `extract timing: …` with `console.debug` only (resize, request, and total from
 tapping Read to draft); nothing is sent anywhere. A dropped connection on photo or URL
@@ -519,6 +536,10 @@ It writes `eval-out/report.md`, `report.json` and a self-contained `report.html`
 (per-photo detail: thumbnail, gate, truth vs parsed ingredients and steps, raw and
 reflowed OCR text). Options: `--out <dir>`, `--limit <n>`, and preprocessing variants
 `--target <px>`, `--threshold <0-255>`, `--no-normalize`, `--no-sharpen`.
+
+Each photo's console line ends with how long OCR took and whether the worker was cold, and the
+run ends with a median, p90 and max for cold and warm pages (also per photo in `report.json`).
+Photos read from the cache aren't timed. See "Tuning the OCR time budget" in §9.
 
 **Caching Tesseract (`--cache <file>`).** Tesseract is the slow part (about 1.5 minutes
 for 15 photos). The column reflow and `parseRecipeText` only need its output, so tuning
