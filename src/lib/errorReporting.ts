@@ -1,10 +1,12 @@
 import { auth } from './firebase';
 import { authedFetch, NetworkError } from './apiClient';
+import { isPageUnloading } from './pageLifecycle';
 
 // Sends errors from the app to /api/log-client-error (ADR 0025), so the owner
 // can see in the Vercel logs what broke on a user's phone. A report holds only
 // the error's message (500 characters), its stack (2 KB), a fixed context
 // label from our code and an optional tag: never recipe text, props or state.
+// An SDK crash also says whether the page was unloading at the time (#306).
 // The server scrubs it again before logging.
 //
 // Best-effort and never queued: development and test builds, a signed-out
@@ -74,7 +76,15 @@ export async function reportError(err: unknown, context: string, tag?: string): 
     }
     const message = rawMessage.slice(0, MAX_MESSAGE);
     let stack = rawStack?.slice(0, MAX_STACK);
-    const body = () => JSON.stringify({ message, context, ...(stack && { stack }), ...((tag ?? crashTag) && { tag: tag ?? crashTag }) });
+    const finalTag = tag ?? crashTag;
+    const pageUnloading = isPageUnloading();
+    const body = () => JSON.stringify({
+      message,
+      context,
+      ...(stack && { stack }),
+      ...(finalTag && { tag: finalTag }),
+      ...(finalTag === SDK_CRASH_TAG && { pageUnloading }),
+    });
     // Multi-byte text can push a report past the server's 4 KB limit; trim the stack.
     while (stack && byteLength(body()) > MAX_BODY_BYTES) stack = stack.slice(0, Math.floor(stack.length * 0.75));
 

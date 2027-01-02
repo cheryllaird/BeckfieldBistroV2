@@ -29,6 +29,13 @@ Only the triage agent or a human changes a status. Entries are never deleted.
 
 ## Entries
 
+### 2027-01-01: Existing "page is unloading" flag wasn't in the architecture map, so it was built twice
+- **Status:** fixed in this PR (AGENTS.md "Client services" row lists `pageLifecycle.ts`)
+- **Who:** agent (build-ready, #306)
+- **Task:** adding `pageUnloading` to SDK-crash reports
+- **Friction:** `src/lib/pageLifecycle.ts` already tracks this, but neither the issue's notes nor AGENTS.md mentions it. The first version added a second flag with its own listeners; the `security-reviewer` pass spotted it, which cost a rewrite and a second round of checks.
+- **Suggested fix:** list the file in the map, and have `scope-issue` notes name existing state the change should reuse.
+
 ### 2026-12-31: enableNetwork() doesn't do what our comments said, and only a real-SDK check showed it
 - **Status:** open
 - **Who:** agent (interactive)

@@ -83,6 +83,12 @@ describe('POST /api/log-client-error', () => {
     expect(line.error).toBe('Error: no access for [redacted] on [redacted]');
   });
 
+  it.each([true, false])('logs pageUnloading: %s from an SDK-crash report', async (pageUnloading) => {
+    const res = await call('POST', { ...report, tag: 'firestore-sdk-crash', pageUnloading }, uid);
+    expect(res.status).toHaveBeenCalledWith(204);
+    expect(JSON.parse(String(error.mock.calls[0][0]))).toMatchObject({ tag: 'firestore-sdk-crash', pageUnloading });
+  });
+
   it('413s a body over 4 KB, by declared length or by content', async () => {
     const big = await call('POST', report, uid, { 'content-length': '5000' });
     expect(big.status).toHaveBeenCalledWith(413);

@@ -11,6 +11,11 @@ describe('parseClientError', () => {
     expect(parseClientError({ message: 'boom', context: 'render' })).toEqual({ message: 'boom', context: 'render' });
   });
 
+  it.each([true, false])('accepts pageUnloading: %s', (pageUnloading) => {
+    const body = { message: 'boom', context: 'window.error', tag: 'firestore-sdk-crash', pageUnloading };
+    expect(parseClientError(body)).toEqual(body);
+  });
+
   it.each([
     ['null', null],
     ['an array', [{ message: 'a', context: 'render' }]],
@@ -23,6 +28,7 @@ describe('parseClientError', () => {
     ['a non-string stack', { message: 'a', context: 'render', stack: 3 }],
     ['a context that is free text', { message: 'a', context: 'my recipe for stew' }],
     ['a missing context', { message: 'a' }],
+    ['a pageUnloading that is not a boolean', { message: 'a', context: 'render', pageUnloading: 'true' }],
     ['a tag that is free text', { message: 'a', context: 'render', tag: 'has spaces' }],
   ])('rejects %s', (_label, body) => {
     expect(parseClientError(body)).toBeNull();

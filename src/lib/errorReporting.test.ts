@@ -13,6 +13,7 @@ vi.mock('./apiClient', async (importOriginal) => ({
 
 import { NetworkError } from './apiClient';
 import { MAX_REPORTS_PER_SESSION, reportError, resetErrorReporting, SDK_CRASH_TAG } from './errorReporting';
+import { setPageUnloading } from './pageLifecycle';
 
 const user = { uid: 'u1' };
 const sentBody = (i = 0) => JSON.parse(authedFetch.mock.calls[i][2].body as string);
@@ -21,6 +22,7 @@ beforeEach(() => {
   vi.stubEnv('PROD', true);
   authState.currentUser = user;
   resetErrorReporting();
+  setPageUnloading(false);
   authedFetch.mockReset().mockResolvedValue(new Response(null, { status: 204 }));
 });
 
@@ -60,6 +62,19 @@ describe('reportError', () => {
   it('tags a Firestore SDK crash instead of hiding it', async () => {
     await reportError(new Error('FIRESTORE (11.0.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: ca9)'), 'window.error');
     expect(sentBody().tag).toBe(SDK_CRASH_TAG);
+  });
+
+  // connectivity.test.tsx covers the flag flipping on pagehide and beforeunload.
+  it.each([true, false])('says whether the page was unloading when the SDK crashed: %s', async (unloading) => {
+    setPageUnloading(unloading);
+    await reportError(new Error('FIRESTORE (12.19.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: ca9)'), 'window.error');
+    expect(sentBody()).toMatchObject({ tag: SDK_CRASH_TAG, pageUnloading: unloading });
+  });
+
+  it('leaves pageUnloading out of every other report', async () => {
+    setPageUnloading(true);
+    await reportError(new Error('save failed'), 'newRecipe.save');
+    expect(sentBody()).not.toHaveProperty('pageUnloading');
   });
 
   it('reports an SDK crash once per page, leaving the budget for what fails next (ADR 0027)', async () => {
