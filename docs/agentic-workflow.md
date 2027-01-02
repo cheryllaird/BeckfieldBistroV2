@@ -14,7 +14,8 @@ The decision behind it is [ADR 0008](adr/0008-agentic-delivery-workflow.md).
 2. **Build.** The agent reads `AGENTS.md`, the spec and relevant ADRs, then plans, implements,
    tests and runs every check. It writes an ADR if it made an architectural choice and a friction
    entry if something got in its way. It uses the `security-reviewer` subagent when it touches
-   `api/`, auth or `firestore.rules`.
+   `api/`, auth, sharing or `firestore.rules`. When the build itself runs as a subagent, the session that
+   started it runs that review once the build returns, and records the result in the PR.
 3. **PR.** The agent pushes a `claude/*` branch and opens a PR from the template. It watches CI
    and review comments and fixes them (the `steward` skill). When `main` moves and the PR
    stops merging cleanly, the `conflict-nudge` workflow comments on it, which wakes the
